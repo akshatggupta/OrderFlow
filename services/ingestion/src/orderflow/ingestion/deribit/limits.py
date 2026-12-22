@@ -17,8 +17,9 @@ class Limits:
     silence_s: float = 15
 
     # Waits between connections double from the first to the longest, plus up to 50% jitter.
+    # Data must be back 15 s after an outage ends, so the longest wait with jitter stays below.
     first_wait_s: float = 0.5
-    longest_wait_s: float = 10
+    longest_wait_s: float = 7
     jitter: float = 0.5
 
     # The waits start over only after a session this long. Resetting sooner would let a

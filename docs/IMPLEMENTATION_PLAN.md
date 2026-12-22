@@ -346,7 +346,7 @@ class Sink(Protocol):
 
 **5. Deribit feed** (`ingestion/deribit/feed.py`). One connection, one receive loop, no second reader task.
 
-- **Outer loop:** `while True`, open the connection and run a session. On `ConnectionClosed`, `TimeoutError` or `OSError`, call `sink.on_disconnected()`, wait, and retry. Waits start at 0.5 seconds, double up to 10 seconds, with up to 50% random jitter. Reset to 0.5 only after a session that stayed healthy for 60 seconds. After error 10028 or HTTP 429, wait at least 60 seconds.
+- **Outer loop:** `while True`, open the connection and run a session. On `ConnectionClosed`, `TimeoutError` or `OSError`, call `sink.on_disconnected()`, wait, and retry. Waits start at 0.5 seconds, double up to 7 seconds, with up to 50% random jitter. Reset to 0.5 only after a session that stayed healthy for 60 seconds. After error 10028 or HTTP 429, wait at least 60 seconds.
 - **Session start:** send `public/set_heartbeat` (id 1). If credentials exist, send `public/auth` (id 2).
 - **Responses are handled inside the receive loop by `id`.** Never wait for a specific reply, because data frames arrive in between.
   - Auth succeeded, or there are no credentials: send `public/subscribe` (id 3) with all channels.

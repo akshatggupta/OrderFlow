@@ -90,6 +90,13 @@ What this tells us:
 
 **Target:** from ingestion receiving a message to strategy handling it, p99 under 3 ms on the development machine.
 
+**Measured in phase 1** (22 December 2026, live Deribit feed, WSL2, inside the Compose network): p50 is about 0.75 ms. p99 is borderline: 2.4 to 2.7 ms in three runs and 10.3 ms in one.
+
+- Most of the tail is this machine waking idle processes between messages. Keeping the CPUs awake cut p99 from 2.6-3.4 ms to 1.2-1.9 ms with the same code.
+- One small message through NATS, without any of our code, already has a p99 of 1.6 to 3.1 ms here.
+- Large trade batches are slowest, because the whole batch leaves together.
+- Measure again on a native Linux server before changing code for speed. Use `orderflow probe --count 10000` or more: in a short run, one large trade batch decides the p99.
+
 ### Latency rules for all services
 
 1. No database, HTTP or disk access while handling a fast-path message.
@@ -324,6 +331,7 @@ What ingestion does:
 - **Heartbeat every 30 seconds, not 10.** Deribit's usage policy recommends 30 to 60. This replaces the 10 seconds above and in R6. It cuts keep-alive calls from about 8,600 to 2,900 a day.
 - **Silence limit stays at 15 seconds.** Prices normally arrive several times a second, so 15 quiet seconds already means the feed is dead.
 - **Reconnect waits reset only after 60 healthy seconds**, so an unstable connection can't cause a burst of calls.
+- **The longest reconnect wait is 7 seconds, not 10.** Random jitter adds up to half, and 10 seconds could miss the 15-second recovery target.
 - **After a rate-limit error (10028 or HTTP 429), wait at least 60 seconds.**
 - **A rejected API key is not sent again** until the service restarts.
 - **Every call is counted** in `orderflow_ingestion_exchange_requests_total`.
@@ -757,7 +765,7 @@ The FIX client, parser, `initiator.cfg`, `store/`, both `FIX44.xml` copies and t
 |---|---|
 | Deribit disconnects | Ingestion reconnects. Status shows disconnected, strategies stop, and the dashboard shows "stale". Trades during the gap are missed. |
 | Ingestion crashes | Docker restarts it. The new `run_id` makes strategies reset. |
-| NATS restarts | Clients reconnect. JetStream data survives on disk. Live messages in between are lost. |
+| NATS restarts | Clients reconnect. JetStream data survives on disk. Live messages in between are lost: ingestion drops and counts them, so an old price is never sent as a live one. |
 | Database is down | Recorder waits and catches up from JetStream within 24 hours. The fast path is unaffected. |
 | Recorder, Candles or Notifier crashes | Resumes from JetStream |
 | Strategy is too slow | Skips to the newest quote, and a counter shows how many were skipped |

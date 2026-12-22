@@ -118,6 +118,17 @@ async def test_raw_channels_left_out_of_the_result_are_replaced(harness, credent
         ]
 
 
+async def test_one_symbol_without_raw_trades_counts_as_batched(harness, credentials):
+    harness.server.replies[SUBSCRIBE] = lambda params: {
+        "result": [channel for channel in params["channels"] if channel != RAW_CHANNELS[1]]
+    }
+    async with harness.running(credentials):
+        await harness.until(lambda: harness.sink.states)
+
+        assert harness.sink.states == ["batched"]
+        assert harness.server.subscriptions() == [RAW_CHANNELS, [BATCHED_CHANNELS[1]]]
+
+
 @pytest.mark.parametrize("reply", [{"result": []}, {"error": {"code": 11050, "message": ""}}])
 async def test_session_with_no_channels_ends(harness, caplog, reply):
     harness.server.replies[SUBSCRIBE] = lambda params: reply
@@ -221,6 +232,37 @@ async def test_waits_start_over_after_a_healthy_session(harness, fast):
         await harness.until(lambda: len(harness.server.handshakes) >= 9)
 
 
+async def test_a_redirect_to_a_web_page_is_retried(harness, monkeypatch):
+    def redirect(connection, request):
+        harness.server.handshakes.append(0)
+        response = connection.respond(302, "")
+        response.headers["Location"] = "https://127.0.0.1/maintenance"
+        return response
+
+    monkeypatch.setattr(harness.server, "_handshake", redirect)
+    async with harness.running() as feed:
+        await harness.until(lambda: len(harness.server.handshakes) >= 2)
+
+        assert not feed.done()
+
+
+async def test_connection_options_suit_low_latency(harness, monkeypatch):
+    calls = []
+
+    async def connect(url, **options):
+        calls.append(options)
+        raise OSError("not needed")
+
+    monkeypatch.setattr("orderflow.ingestion.deribit.feed.connect", connect)
+    async with harness.running():
+        await harness.until(lambda: calls)
+
+    assert calls[0]["compression"] is None
+    assert calls[0]["ping_interval"] is None  # Deribit ignores WebSocket pings
+    assert calls[0]["close_timeout"] == 0.2
+    assert calls[0]["max_size"] >= 4 * 1024 * 1024
+
+
 async def test_failed_handshake_is_retried(harness):
     harness.server.reject_with = 503
     async with harness.running():
@@ -279,7 +321,7 @@ def test_default_limits_respect_deribit():
     assert limits.rate_limited_wait_s >= 60
 
     backoff = Backoff(limits)
-    for expected in (0.5, 1, 2, 4, 8, 10, 10):
+    for expected in (0.5, 1, 2, 4, 7, 7):
         assert expected <= backoff.next_wait() <= expected * 1.5
     assert backoff.next_wait(at_least_s=60) >= 60
 

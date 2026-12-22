@@ -13,7 +13,7 @@ from orderflow.ingestion.deribit.metrics import RECONNECTS
 from orderflow.ingestion.deribit.session import DeribitSession, RateLimited, SessionEnded
 from orderflow.ingestion.feed import Sink
 from websockets.asyncio.client import ClientConnection, connect
-from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidStatus
+from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidStatus, InvalidURI
 
 logger = logging.getLogger(__name__)
 
@@ -96,5 +96,6 @@ class DeribitFeed:
             if exc.response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
                 raise RateLimited("too many connections (HTTP 429)") from exc
             raise SessionEnded(f"could not connect: {exc}") from exc
-        except (InvalidHandshake, TimeoutError, OSError) as exc:
+        # InvalidURI: a redirect to an ordinary web page, such as a maintenance notice.
+        except (InvalidHandshake, InvalidURI, TimeoutError, OSError) as exc:
             raise SessionEnded(f"could not connect: {exc}") from exc
