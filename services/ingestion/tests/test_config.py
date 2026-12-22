@@ -1,4 +1,5 @@
 import pytest
+
 from orderflow.common.config import SettingError
 from orderflow.ingestion.config import (
     DEFAULT_WS_URL,

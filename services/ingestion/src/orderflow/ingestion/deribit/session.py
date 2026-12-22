@@ -13,6 +13,9 @@ from collections.abc import Iterable
 from typing import Any, NoReturn
 
 import msgspec
+from websockets.asyncio.client import ClientConnection
+from websockets.exceptions import ConnectionClosed
+
 from orderflow.ingestion.config import Credentials
 from orderflow.ingestion.deribit.limits import Limits
 from orderflow.ingestion.deribit.mapper import to_quote, to_ticker, to_trade
@@ -28,8 +31,6 @@ from orderflow.ingestion.deribit.messages import (
 from orderflow.ingestion.deribit.metrics import DECODE_ERRORS, EXCHANGE_REQUESTS, TRADE_SEQ_JUMPS
 from orderflow.ingestion.feed import Sink
 from orderflow.v1 import orderflow_pb2 as pb
-from websockets.asyncio.client import ClientConnection
-from websockets.exceptions import ConnectionClosed
 
 logger = logging.getLogger(__name__)
 

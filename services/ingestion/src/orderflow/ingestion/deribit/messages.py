@@ -3,6 +3,7 @@
 from typing import Annotated, Literal
 
 import msgspec
+
 from orderflow.common.subjects import TOKEN_PATTERN
 
 

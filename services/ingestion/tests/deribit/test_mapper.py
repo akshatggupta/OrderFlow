@@ -4,6 +4,7 @@ import json
 
 import msgspec
 import pytest
+
 from orderflow.ingestion.deribit.mapper import to_quote, to_ticker, to_trade
 from orderflow.ingestion.deribit.messages import (
     frame_decoder,

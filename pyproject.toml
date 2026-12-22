@@ -7,7 +7,14 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "orderflow-cli",
+    "orderflow-alerts",
+    "orderflow-candles",
+    "orderflow-history",
     "orderflow-ingestion",
+    "orderflow-notifier",
+    "orderflow-paper",
+    "orderflow-recorder",
+    "orderflow-strategy",
 ]
 
 [dependency-groups]
@@ -28,7 +35,15 @@ members = ["packages/*", "services/*"]
 orderflow-cli = { workspace = true }
 orderflow-common = { workspace = true }
 orderflow-contracts = { workspace = true }
+orderflow-database = { workspace = true }
+orderflow-alerts = { workspace = true }
+orderflow-candles = { workspace = true }
+orderflow-history = { workspace = true }
 orderflow-ingestion = { workspace = true }
+orderflow-notifier = { workspace = true }
+orderflow-paper = { workspace = true }
+orderflow-recorder = { workspace = true }
+orderflow-strategy = { workspace = true }
 
 [tool.ruff]
 line-length = 100
@@ -38,9 +53,12 @@ extend-exclude = ["*_pb2.py", "*_pb2.pyi", "docs"]
 [tool.ruff.lint]
 select = ["ASYNC", "B", "E", "F", "I", "RUF", "SIM", "UP", "W"]
 
+[tool.ruff.lint.isort]
+known-first-party = ["orderflow"]
+
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib --strict-markers"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["packages", "services", "tests"]
-markers = ["integration: needs Docker (real NATS)"]
+markers = ["integration: needs Docker (real NATS and TimescaleDB)"]

@@ -6,11 +6,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from nats.aio.client import Client
+from prometheus_client import Counter, Histogram
+
 from orderflow.common import subjects
 from orderflow.common.metrics import latency_histogram
 from orderflow.ingestion.feed import Sink
 from orderflow.v1 import orderflow_pb2 as pb
-from prometheus_client import Counter, Histogram
 
 _LABELS = ("type", "symbol")
 

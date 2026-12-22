@@ -1,6 +1,8 @@
 import pytest
 from click.testing import CliRunner
+
 from orderflow.cli import main as cli
+from orderflow.common import natsio
 from orderflow.common.config import NatsSettings
 
 
@@ -28,14 +30,14 @@ def nc(monkeypatch):
     async def connect(settings, name):
         return client
 
-    monkeypatch.setattr(cli, "connect_nats", connect)
+    monkeypatch.setattr(natsio, "connect_nats", connect)
     return client
 
 
 def test_help_lists_every_command(invoke):
     output = invoke("--help").output
 
-    assert all(command in output for command in ("setup", "run", "probe"))
+    assert all(command in output for command in ("setup", "run", "probe", "migrate"))
 
 
 def test_setup_creates_the_streams_and_disconnects(invoke, nc, monkeypatch):
@@ -71,7 +73,7 @@ def test_an_unknown_service_lists_the_available_ones(invoke):
     result = invoke("run", "nope")
 
     assert result.exit_code == 2
-    assert "Unknown service 'nope'. Available: ingestion" in result.output
+    assert "Unknown service 'nope'. Available: alerts, candles, " in result.output
 
 
 @pytest.mark.parametrize("command", [("setup",), ("run", "ingestion"), ("probe",)])

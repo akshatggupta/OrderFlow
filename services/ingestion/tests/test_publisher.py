@@ -4,9 +4,10 @@ import time
 import pytest
 from nats.aio.client import DEFAULT_PENDING_SIZE
 from nats.errors import ConnectionClosedError
+from prometheus_client import REGISTRY
+
 from orderflow.ingestion.publisher import _MAX_UNSENT_BYTES, NatsPublisher
 from orderflow.v1 import orderflow_pb2 as pb
-from prometheus_client import REGISTRY
 
 BTC, ETH = "BTC-PERPETUAL", "ETH-PERPETUAL"
 DROPPED = "orderflow_ingestion_dropped_total"

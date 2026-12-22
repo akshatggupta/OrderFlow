@@ -1,19 +1,39 @@
 """The orderflow command line, the only entry point to every service."""
 
-from collections.abc import Awaitable, Callable
 from importlib.metadata import entry_points
 
 import click
+
 from orderflow.cli.probe import probe as measure_latency
 from orderflow.common.config import NatsSettings, SettingError
-from orderflow.common.natsio import close_nats, connect_nats
+from orderflow.common.natsio import nats_connection
 from orderflow.common.runtime import run_service
 from orderflow.common.streams import STREAMS, ensure_streams
 
 SERVICE_GROUP = "orderflow.services"
+COMMAND_GROUP = "orderflow.commands"
 
 
-@click.group()
+class _Cli(click.Group):
+    """Adds the commands that installed packages register, so we never import a service."""
+
+    def list_commands(self, ctx: click.Context) -> list[str]:
+        return sorted({*super().list_commands(ctx), *entry_points(group=COMMAND_GROUP).names})
+
+    def get_command(self, ctx: click.Context, name: str) -> click.Command | None:
+        registered = entry_points(group=COMMAND_GROUP)
+        if name in registered.names:
+            return registered[name].load()
+        return super().get_command(ctx, name)
+
+    def invoke(self, ctx: click.Context) -> object:
+        try:
+            return super().invoke(ctx)
+        except SettingError as error:
+            raise click.ClickException(str(error)) from None
+
+
+@click.group(cls=_Cli)
 def main() -> None:
     """OrderFlow: live market data on NATS."""
 
@@ -21,7 +41,7 @@ def main() -> None:
 @main.command()
 def setup() -> None:
     """Create or update the NATS streams. Run it before the services."""
-    _run(_setup)
+    run_service(_setup)
 
 
 @main.command()
@@ -32,7 +52,7 @@ def run(service: str) -> None:
     if service not in services.names:
         available = ", ".join(sorted(services.names)) or "none installed"
         raise click.UsageError(f"Unknown service {service!r}. Available: {available}")
-    _run(services[service].load())
+    run_service(services[service].load())
 
 
 @main.command()
@@ -44,20 +64,10 @@ def probe(count: int, timeout: float) -> None:
     async def report() -> None:
         click.echo(await measure_latency(NatsSettings.from_env(), count, timeout))
 
-    _run(report)
+    run_service(report)
 
 
 async def _setup() -> None:
-    nc = await connect_nats(NatsSettings.from_env(), "setup")
-    try:
+    async with nats_connection(NatsSettings.from_env(), "setup") as nc:
         await ensure_streams(nc.jetstream())
-    finally:
-        await close_nats(nc)
     click.echo(f"Streams ready: {', '.join(stream.name for stream in STREAMS)}")
-
-
-def _run(action: Callable[[], Awaitable[None]]) -> None:
-    try:
-        run_service(action)
-    except SettingError as error:
-        raise click.ClickException(str(error)) from None

@@ -7,12 +7,13 @@ from dataclasses import replace
 from unittest.mock import AsyncMock
 
 import pytest
+from prometheus_client import REGISTRY
+from websockets.exceptions import ConnectionClosedOK
+
 from orderflow.ingestion.deribit.feed import Backoff
 from orderflow.ingestion.deribit.limits import Limits
 from orderflow.ingestion.deribit.session import DeribitSession, RateLimited
 from orderflow.ingestion.publisher import NatsPublisher
-from prometheus_client import REGISTRY
-from websockets.exceptions import ConnectionClosedOK
 
 HEARTBEAT, AUTH, SUBSCRIBE, TEST = (
     "public/set_heartbeat",

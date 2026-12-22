@@ -10,11 +10,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from websockets.asyncio.server import Server, ServerConnection, serve
+
 from orderflow.ingestion.config import Credentials, DeribitSettings
 from orderflow.ingestion.deribit.feed import DeribitFeed
 from orderflow.ingestion.deribit.limits import Limits
 from orderflow.v1 import orderflow_pb2 as pb
-from websockets.asyncio.server import Server, ServerConnection, serve
 
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "deribit"
 CREDENTIALS = Credentials("test-client-id", "test-client-secret")

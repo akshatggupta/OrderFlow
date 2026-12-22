@@ -9,9 +9,10 @@ from dataclasses import dataclass
 from typing import Self
 
 from nats.aio.msg import Msg
+
 from orderflow.common import subjects
 from orderflow.common.config import NatsSettings
-from orderflow.common.natsio import close_nats, connect_nats
+from orderflow.common.natsio import nats_connection
 from orderflow.v1 import orderflow_pb2 as pb
 
 _NS_PER_MS = 1_000_000
@@ -67,10 +68,7 @@ async def probe(
 
     with contextlib.suppress(TimeoutError):
         async with asyncio.timeout(timeout):
-            nc = await connect_nats(settings, "probe")
-            try:
+            async with nats_connection(settings, "probe") as nc:
                 await nc.subscribe(subjects.ALL_MARKET_DATA, cb=on_message)
                 await enough.wait()
-            finally:
-                await close_nats(nc)
     return LatencyReport.from_samples(samples_ns)

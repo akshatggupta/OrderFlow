@@ -3,7 +3,7 @@
 import asyncio
 
 from orderflow.common.metrics import start_metrics
-from orderflow.common.natsio import close_nats, connect_nats
+from orderflow.common.natsio import nats_connection
 from orderflow.ingestion.config import IngestionSettings
 from orderflow.ingestion.deribit.feed import DeribitFeed
 from orderflow.ingestion.feed import Feed
@@ -16,15 +16,12 @@ async def run(settings: IngestionSettings, feed: Feed | None = None) -> None:
     """Publish the feed until cancelled. If the feed or the status loop fails, both stop."""
     feed = feed or DeribitFeed(settings.deribit)
     start_metrics(settings.metrics)
-    nc = await connect_nats(settings.nats, "ingestion")
-    try:
+    async with nats_connection(settings.nats, "ingestion") as nc:
         publisher = NatsPublisher(nc, feed.exchange)
         async with asyncio.TaskGroup() as tasks:
             status = tasks.create_task(_publish_status(publisher))
             await feed.run(publisher)
             status.cancel()  # a finite feed, such as a replay, has ended
-    finally:
-        await close_nats(nc)
 
 
 async def main() -> None:

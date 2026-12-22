@@ -6,14 +6,15 @@ import random
 from http import HTTPStatus
 from typing import NoReturn
 
+from websockets.asyncio.client import ClientConnection, connect
+from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidStatus, InvalidURI
+
 from orderflow.ingestion.config import DeribitSettings
 from orderflow.ingestion.deribit.limits import Limits
 from orderflow.ingestion.deribit.mapper import EXCHANGE
 from orderflow.ingestion.deribit.metrics import RECONNECTS
 from orderflow.ingestion.deribit.session import DeribitSession, RateLimited, SessionEnded
 from orderflow.ingestion.feed import Sink
-from websockets.asyncio.client import ClientConnection, connect
-from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidStatus, InvalidURI
 
 logger = logging.getLogger(__name__)
 

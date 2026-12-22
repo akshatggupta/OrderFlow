@@ -2,6 +2,8 @@ import asyncio
 import itertools
 
 import pytest
+
+from orderflow.common import natsio
 from orderflow.common.config import MetricsSettings, NatsSettings
 from orderflow.ingestion import service
 from orderflow.ingestion.config import DeribitSettings, IngestionSettings
@@ -62,7 +64,7 @@ def nc(monkeypatch):
     async def connect(settings, name):
         return client
 
-    monkeypatch.setattr(service, "connect_nats", connect)
+    monkeypatch.setattr(natsio, "connect_nats", connect)
     monkeypatch.setattr(service, "start_metrics", lambda settings: None)
     monkeypatch.setattr(service, "_STATUS_INTERVAL_S", 0.02)
     return client

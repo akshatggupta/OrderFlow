@@ -3,8 +3,9 @@ from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
 
 import pytest
-from orderflow.cli import probe as probe_module
+
 from orderflow.cli.probe import LatencyReport, probe
+from orderflow.common import natsio
 from orderflow.common.config import NatsSettings
 from orderflow.v1 import orderflow_pb2 as pb
 
@@ -35,8 +36,8 @@ def connect_to(monkeypatch: pytest.MonkeyPatch) -> Callable[[list[bytes]], FakeC
         async def close(nc: FakeClient) -> None:
             nc.closed = True
 
-        monkeypatch.setattr(probe_module, "connect_nats", connect)
-        monkeypatch.setattr(probe_module, "close_nats", close)
+        monkeypatch.setattr(natsio, "connect_nats", connect)
+        monkeypatch.setattr(natsio, "close_nats", close)
         return client
 
     return use
