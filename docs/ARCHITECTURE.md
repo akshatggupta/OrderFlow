@@ -277,7 +277,7 @@ Timestamps are nanoseconds from the system clock. Differences are reliable betwe
 
 ## 6. Services
 
-Each service is its own process and container, built from one Python package.
+Each service is its own process, container and Python package in one monorepo (section 10).
 
 ### 6.1 Ingestion (fast)
 
@@ -305,6 +305,32 @@ Each service is its own process and container, built from one Python package.
 > - 10 seconds is the lowest heartbeat Deribit accepts (10 to 300). The server closes the socket after 20.5 seconds without a JSON message from the client. WebSocket ping frames do not count.
 > - With a 10-second heartbeat the server sends something at least every 10 seconds, so waiting 25 seconds to declare the feed dead is too long. Reconnect after 15 seconds of silence.
 > - Pass `compression=None` to `websockets.connect`. The default is `deflate`, which costs CPU on every message. `recv()` has no timeout argument, so the silence check wraps it in `asyncio.timeout(15)`.
+
+#### Limiting calls to Deribit
+
+Prices are pushed to us after one subscribe request, so receiving data makes no calls. Only connecting and keeping the connection alive does.
+
+| Limit | Value |
+|---|---|
+| Normal request | 500 credits each, about 20 a second |
+| `public/subscribe` | 3,000 credits each, about 3 a second |
+| Connections | 32 per IP address |
+| Sessions | 16 per API key |
+| Going over | Error 10028 and a disconnect. Repeated errors can get the IP address banned. |
+
+What ingestion does:
+
+- **One connection for all symbols.** Three calls at start with a key (heartbeat, login, subscribe), two without. If raw trades are refused, one extra subscribe.
+- **Heartbeat every 30 seconds, not 10.** Deribit's usage policy recommends 30 to 60. This replaces the 10 seconds above and in R6. It cuts keep-alive calls from about 8,600 to 2,900 a day.
+- **Silence limit stays at 15 seconds.** Prices normally arrive several times a second, so 15 quiet seconds already means the feed is dead.
+- **Reconnect waits reset only after 60 healthy seconds**, so an unstable connection can't cause a burst of calls.
+- **After a rate-limit error (10028 or HTTP 429), wait at least 60 seconds.**
+- **A rejected API key is not sent again** until the service restarts.
+- **Every call is counted** in `orderflow_ingestion_exchange_requests_total`.
+
+Only ingestion talks to Deribit's price feed. Adding more services or dashboards adds no calls, because they all read from NATS.
+
+Sources: [rate limits](https://docs.deribit.com/articles/rate-limits.md), [connections](https://docs.deribit.com/articles/connection-management-best-practices.md), [usage policy](https://docs.deribit.com/articles/api-usage-policy.md).
 
 **To check in phase 1:** Deribit doesn't document how often `quote` updates. I saw 4 to 5 per second per symbol. The `book.{symbol}.raw` channel sends every book change but needs an API key and local book-keeping. We compare both, and switch only if `quote` is measurably slower.
 
@@ -688,29 +714,32 @@ Setting `store_dir` also fixes a current bug: Docker mounts `/data`, but NATS st
 
 ## 10. Repository layout
 
+The repository is a **monorepo**. Each service is its own Python package with its own dependencies, Docker image and tests, and all of them share one lockfile and one set of libraries.
+
 ```
-OrderFlow/
-├── docs/ARCHITECTURE.md
-├── proto/orderflow/v1/orderflow.proto
-├── infra/                  nats.conf, SQL migrations, Prometheus, Grafana
+OrderFlow/                       uv workspace, one lockfile
+├── packages/                    shared libraries
+│   ├── contracts/               orderflow.v1: .proto file and generated code
+│   ├── common/                  orderflow.common: settings, subjects, streams, NATS, metrics, runtime
+│   └── cli/                     orderflow.cli: the `orderflow` command
+├── services/                    one folder per microservice
+│   └── ingestion/               orderflow.ingestion
+│       ├── pyproject.toml       its own dependencies and version
+│       ├── src/orderflow/ingestion/
+│       └── tests/
+├── infra/                       NATS config; later SQL migrations, Prometheus, Grafana
+├── tests/integration/           tests that need real NATS
+├── web/                         dashboard (phase 4)
+├── Dockerfile                   one file, builds any service
 ├── docker-compose.yml
-├── src/orderflow/
-│   ├── common/             config, NATS connection, metrics, generated protobuf
-│   ├── ingestion/
-│   ├── recorder/
-│   ├── candles/
-│   ├── alerts/             engine and notifier
-│   ├── strategy/
-│   ├── paper/
-│   ├── history/
-│   └── cli.py              orderflow run <service>
-├── web/                    dashboard
-└── tests/                  unit, integration, recorded messages
+└── docs/
 ```
 
-All Python services share one package and one Docker image, started with different commands. They still run, restart and fail separately.
+- A service may import `orderflow.common` and `orderflow.v1`, never another service. Services talk only through NATS.
+- `orderflow run <service>` starts any service. A service registers itself through the `orderflow.services` entry point, so the command line never imports one directly.
+- Recorder, candles, history, alerts, strategy and paper trading each get a folder in `services/` when their phase starts.
 
-The FIX client, parser, `initiator.cfg`, `store/`, both `FIX44.xml` copies and the old `proto/` folder are removed once the new ingestion works. They stay in git history.
+The FIX client, parser, `initiator.cfg`, `store/`, both `FIX44.xml` copies and the old `proto/` folder have been removed. They stay in git history.
 
 > **[R13] Review.** Also found in the repository:
 >

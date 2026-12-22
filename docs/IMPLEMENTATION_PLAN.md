@@ -56,58 +56,35 @@ React 19, TypeScript 7, Vite 8, `@nats-io/nats-core` 3.5, `@nats-io/jetstream` 3
 
 ## 3. Repository layout
 
+**Changed on 22 December 2026:** the owner asked for a monorepo, so this replaces the original single-package layout. Paths elsewhere in this plan that start with `src/orderflow/` now sit in the matching package or service.
+
 ```
-OrderFlow/
-├── pyproject.toml            build backend hatchling, script: orderflow = "orderflow.cli:main"
-├── uv.lock                   regenerated
-├── Dockerfile                one image for every Python service
+OrderFlow/                       uv workspace, one lockfile
+├── packages/                    shared libraries
+│   ├── contracts/               orderflow.v1: .proto file and generated code
+│   ├── common/                  orderflow.common: settings, subjects, streams, NATS, metrics, runtime
+│   └── cli/                     orderflow.cli: the `orderflow` command
+├── services/                    one folder per microservice
+│   └── ingestion/               orderflow.ingestion
+│       ├── pyproject.toml       its own dependencies and version
+│       ├── src/orderflow/ingestion/
+│       └── tests/
+├── infra/                       NATS config; later SQL migrations, Prometheus, Grafana
+├── tests/integration/           tests that need real NATS
+├── web/                         dashboard (phase 4)
+├── Dockerfile                   one file, builds any service
 ├── docker-compose.yml
-├── taskfile.yml
-├── .env.example              every variable from ARCHITECTURE.md section 9, with no values
-├── docs/
-├── proto/orderflow/v1/orderflow.proto
-├── infra/
-│   ├── nats/nats.conf
-│   ├── db/migrations/0001_init.sql
-│   ├── prometheus/prometheus.yml
-│   └── grafana/
-├── src/orderflow/
-│   ├── cli.py                click group: setup, migrate, run <service>, probe
-│   ├── v1/                   generated: orderflow_pb2.py, orderflow_pb2.pyi (committed)
-│   ├── common/
-│   │   ├── config.py         Settings dataclass read from the environment
-│   │   ├── natsio.py         connect_nats()
-│   │   ├── streams.py        stream definitions and ensure_streams()
-│   │   ├── subjects.py       subject builders
-│   │   ├── metrics.py        Prometheus helpers
-│   │   └── runtime.py        run_service(): uvloop, signals, clean shutdown
-│   ├── ingestion/
-│   │   ├── feed.py           Feed protocol
-│   │   ├── publisher.py      sequence numbers and core publish
-│   │   ├── service.py        wiring and the status loop
-│   │   └── deribit/
-│   │       ├── messages.py   msgspec structs for Deribit JSON
-│   │       ├── mapper.py     pure functions: struct to protobuf
-│   │       └── feed.py       DeribitFeed: connect, auth, heartbeat, subscribe, receive
-│   ├── recorder/             phase 2
-│   ├── candles/              phase 3
-│   ├── history/              phase 3
-│   ├── alerts/               phase 5: engine.py, notifier.py
-│   ├── strategy/             phase 6
-│   ├── paper/                phase 6
-│   └── tools/latency_probe.py
-├── web/                      phase 4
-└── tests/
-    ├── unit/
-    ├── integration/
-    └── fixtures/deribit/     recorded JSON frames
+└── docs/
 ```
+
+Inside the ingestion service: `config.py`, `feed.py` (the `Feed` and `Sink` protocols), `publisher.py`, `service.py`, and `deribit/` with `messages.py`, `mapper.py` and `feed.py`.
 
 Structure rules:
 
-- A service imports from `common/` and `v1/` only, never from another service. Services talk through NATS.
-- Each service has `service.py` with `async def run(settings: Settings) -> None`. `cli.py` is the only entry point.
-- Subjects are built only in `common/subjects.py`. No subject string is written by hand anywhere else.
+- A service imports from `orderflow.common` and `orderflow.v1` only, never from another service. Services talk through NATS.
+- Each service has its own settings class, and `service.py` with `async def run(settings) -> None` and `async def main() -> None`. The `orderflow` command is the only entry point and finds services through the `orderflow.services` entry-point group.
+- `orderflow` is a namespace package shared by several distributions, so no `orderflow/__init__.py` may exist.
+- Subjects are built only in `orderflow.common.subjects`. No subject string is written by hand anywhere else.
 - Pure logic (mappers, candle maths, alert rules, strategies, P&L) lives in functions and classes with no I/O, so unit tests need no NATS and no database.
 
 ## 4. Verified calls
@@ -223,7 +200,7 @@ async with connect(url, compression=None, open_timeout=10, max_size=4 * 1024 * 1
 
 ### 4.3 `msgspec`
 
-The documentation site was unreachable on the review day, so this part comes from library knowledge and is **not re-verified**. The fixture tests in phase 1 prove it.
+The documentation site was unreachable on the review day, so this part came from library knowledge. Phase 1 corrected it: msgspec 0.23 rejects real objects for a `msgspec.Raw | None` field, so the default is an empty `msgspec.Raw()`.
 
 ```python
 import msgspec
@@ -231,14 +208,14 @@ import msgspec
 class Params(msgspec.Struct):
     channel: str = ""
     type: str = ""                          # set on heartbeat messages
-    data: msgspec.Raw | None = None         # decoded later by channel
+    data: msgspec.Raw = msgspec.Raw()       # decoded later by channel
 
 class Frame(msgspec.Struct):
     method: str = ""
     params: Params | None = None
     id: int | None = None
-    result: msgspec.Raw | None = None
-    error: msgspec.Raw | None = None
+    result: msgspec.Raw = msgspec.Raw()
+    error: msgspec.Raw = msgspec.Raw()
 
 frame_decoder = msgspec.json.Decoder(Frame)     # build once at import, reuse
 frame = frame_decoder.decode(raw_bytes)
@@ -254,9 +231,9 @@ Checked against Deribit's documentation.
 |---|---|
 | URL | `wss://www.deribit.com/ws/api/v2` (production), `wss://test.deribit.com/ws/api/v2` (test) |
 | Request shape | `{"jsonrpc":"2.0","id":N,"method":"…","params":{…}}` |
-| Heartbeat | `public/set_heartbeat`, params `{"interval": 10}`. 10 is the minimum. |
+| Heartbeat | `public/set_heartbeat`, params `{"interval": 30}`. 10 is the minimum, and Deribit recommends 30 to 60. |
 | Server check | Arrives as `method: "heartbeat"`, `params.type: "test_request"`. Answer with `public/test` and empty params. |
-| Login | `public/auth`, params `{"grant_type":"client_credentials","client_id":…,"client_secret":…}`. It authenticates the whole connection. |
+| Login | `public/auth`, params `{"grant_type":"client_credentials","client_id":…,"client_secret":…,"scope":"connection"}`. It authenticates the whole connection. |
 | Subscribe | `public/subscribe`, params `{"channels":[…]}`. One request for all channels. The result is the list of channels accepted. |
 | Data | Arrives as `method: "subscription"`, with `params.channel` and `params.data` |
 | Limits | Subscribe allows a burst of 10 requests, then about 3 a second. Up to 500 channels in one request. |
@@ -329,10 +306,10 @@ const last = await jsm.direct.getMessage("MARKETDATA", { last_by_subj: subject }
 **1. Protobuf.** Write `proto/orderflow/v1/orderflow.proto` from ARCHITECTURE.md section 5, with the four R3 changes. Generate with:
 
 ```
-python -m grpc_tools.protoc -I proto --python_out=src --pyi_out=src proto/orderflow/v1/orderflow.proto
+task proto
 ```
 
-This writes `src/orderflow/v1/orderflow_pb2.py`, imported as `from orderflow.v1 import orderflow_pb2 as pb`. Add `src/orderflow/v1/__init__.py`. Commit the generated files. After generating, import the module once. If protobuf reports a version mismatch between the generated code and the runtime, raise the `protobuf` pin to match.
+This writes `packages/contracts/src/orderflow/v1/orderflow_pb2.py`, imported as `from orderflow.v1 import orderflow_pb2 as pb`. Add `src/orderflow/v1/__init__.py`. Commit the generated files. After generating, import the module once. If protobuf reports a version mismatch between the generated code and the runtime, raise the `protobuf` pin to match.
 
 **2. NATS.** Write `infra/nats/nats.conf` from ARCHITECTURE.md section 9, unchanged. In `docker-compose.yml`:
 
@@ -369,11 +346,11 @@ class Sink(Protocol):
 
 **5. Deribit feed** (`ingestion/deribit/feed.py`). One connection, one receive loop, no second reader task.
 
-- **Outer loop:** `while True`, open the connection and run a session. On `ConnectionClosed`, `TimeoutError` or `OSError`, call `sink.on_disconnected()`, wait, and retry. Waits start at 0.5 seconds, double up to 10 seconds, with up to 50% random jitter. Reset to 0.5 after a session that received data.
+- **Outer loop:** `while True`, open the connection and run a session. On `ConnectionClosed`, `TimeoutError` or `OSError`, call `sink.on_disconnected()`, wait, and retry. Waits start at 0.5 seconds, double up to 10 seconds, with up to 50% random jitter. Reset to 0.5 only after a session that stayed healthy for 60 seconds. After error 10028 or HTTP 429, wait at least 60 seconds.
 - **Session start:** send `public/set_heartbeat` (id 1). If credentials exist, send `public/auth` (id 2).
 - **Responses are handled inside the receive loop by `id`.** Never wait for a specific reply, because data frames arrive in between.
   - Auth succeeded, or there are no credentials: send `public/subscribe` (id 3) with all channels.
-  - Auth failed: log the error code only, then subscribe with `.100ms` trades.
+  - Auth failed: log the error code only, then subscribe with `.100ms` trades. After code 13004 (invalid credentials), do not send `public/auth` again until the service restarts.
   - Subscribe result: compare the returned channel list with the requested one. If a `raw` channel is missing, fall back to `.100ms`. Then call `sink.on_connected(raw_trades)`.
 - **Per frame:** take `recv_ns` first, decode the `Frame`, then branch on `method`:
   - `subscription`: pick the decoder by channel prefix, map to protobuf, call the sink.
@@ -385,7 +362,7 @@ class Sink(Protocol):
 
 **7. Status loop** (`ingestion/service.py`). A separate task publishes `FeedStatus` on `status.feed.deribit` every second, whether connected or not.
 
-**8. Metrics.** Counters: messages by type and symbol, reconnects, decode errors, `trade_seq` jumps. Histograms: `exchange_ts_ms` to `recv_ts_ns`, and `recv_ts_ns` to `pub_ts_ns`.
+**8. Metrics.** Counters: messages by type and symbol, requests sent to the exchange by method, reconnects, decode errors, `trade_seq` jumps. Histograms: `exchange_ts_ms` to `recv_ts_ns`, and `recv_ts_ns` to `pub_ts_ns`.
 
 **9. Latency probe** (`tools/latency_probe.py`, run as `orderflow probe`). It subscribes to `marketdata.>`, collects `time.time_ns() - meta.recv_ts_ns` for a set number of messages, and prints the count, p50, p99 and maximum. Run it inside the Compose network, so the Docker port mapping is not part of the number.
 
