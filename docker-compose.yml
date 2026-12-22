@@ -4,12 +4,32 @@ x-nats-client: &nats-client
   NATS_URL: nats://nats:4222
   NATS_SVC_PASSWORD: ${NATS_SVC_PASSWORD}
 
+x-database-client: &database-client
+  DATABASE_URL: postgresql://orderflow:${POSTGRES_PASSWORD}@timescaledb:5432/orderflow
+
+x-after-setup: &after-setup
+  setup:
+    condition: service_completed_successfully
+
+x-after-migrate: &after-migrate
+  setup:
+    condition: service_completed_successfully
+  migrate:
+    condition: service_completed_successfully
+
 x-ingestion-image: &ingestion-image
   image: orderflow-ingestion
   build:
     context: .
     args:
       SERVICE: ingestion
+
+x-recorder-image: &recorder-image
+  image: orderflow-recorder
+  build:
+    context: .
+    args:
+      SERVICE: recorder
 
 services:
   nats:
@@ -35,6 +55,30 @@ services:
       start_period: 10s
       start_interval: 500ms
 
+  timescaledb:
+    image: timescale/timescaledb:2.32.3-pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: orderflow
+      POSTGRES_DB: orderflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env, see .env.example}
+      PGDATA: /pgdata
+      # The image sizes Postgres to the whole machine unless told otherwise.
+      TS_TUNE_MEMORY: 1GB
+      TS_TUNE_NUM_CPUS: 2
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - timescale-data:/pgdata
+    healthcheck:
+      # Over TCP, because the first start runs a temporary server that only listens on a socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "orderflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+      start_interval: 500ms
+
   # Creates or updates the JetStream streams, then exits.
   setup:
     <<: *ingestion-image
@@ -42,6 +86,15 @@ services:
     environment: *nats-client
     depends_on:
       nats:
+        condition: service_healthy
+
+  # Creates or updates the database tables, then exits.
+  migrate:
+    <<: *recorder-image
+    command: ["migrate"]
+    environment: *database-client
+    depends_on:
+      timescaledb:
         condition: service_healthy
 
   ingestion:
@@ -56,9 +109,91 @@ services:
       SYMBOLS: ${SYMBOLS:-}
     ports:
       - "127.0.0.1:${INGESTION_METRICS_PORT:-9100}:9100"
-    depends_on:
-      setup:
-        condition: service_completed_successfully
+    depends_on: *after-setup
+
+  recorder:
+    <<: *recorder-image
+    command: ["run", "recorder"]
+    restart: unless-stopped
+    environment:
+      <<: [*nats-client, *database-client]
+    depends_on: *after-migrate
+
+  candles:
+    image: orderflow-candles
+    build:
+      context: .
+      args:
+        SERVICE: candles
+    command: ["run", "candles"]
+    restart: unless-stopped
+    environment:
+      <<: *nats-client
+    depends_on: *after-setup
+
+  history:
+    image: orderflow-history
+    build:
+      context: .
+      args:
+        SERVICE: history
+    command: ["run", "history"]
+    restart: unless-stopped
+    environment:
+      <<: [*nats-client, *database-client]
+    depends_on: *after-migrate
+
+  alerts:
+    image: orderflow-alerts
+    build:
+      context: .
+      args:
+        SERVICE: alerts
+    command: ["run", "alerts"]
+    restart: unless-stopped
+    environment:
+      <<: [*nats-client, *database-client]
+    depends_on: *after-migrate
+
+  notifier:
+    image: orderflow-notifier
+    build:
+      context: .
+      args:
+        SERVICE: notifier
+    command: ["run", "notifier"]
+    restart: unless-stopped
+    environment:
+      <<: *nats-client
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    depends_on: *after-setup
+
+  strategy:
+    image: orderflow-strategy
+    build:
+      context: .
+      args:
+        SERVICE: strategy
+    command: ["run", "strategy"]
+    restart: unless-stopped
+    environment:
+      <<: *nats-client
+      SYMBOLS: ${SYMBOLS:-}
+    depends_on: *after-setup
+
+  paper:
+    image: orderflow-paper
+    build:
+      context: .
+      args:
+        SERVICE: paper
+    command: ["run", "paper"]
+    restart: unless-stopped
+    environment:
+      <<: [*nats-client, *database-client]
+    depends_on: *after-migrate
 
 volumes:
   nats-data:
+  timescale-data:

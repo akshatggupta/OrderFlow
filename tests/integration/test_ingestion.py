@@ -10,6 +10,7 @@ import pytest
 from nats.aio.client import Client
 from nats.aio.subscription import Subscription
 from nats.js import JetStreamContext
+
 from orderflow.cli.probe import probe
 from orderflow.common import subjects
 from orderflow.common.config import MetricsSettings
