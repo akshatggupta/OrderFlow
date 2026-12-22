@@ -1,9 +1,9 @@
+import asyncio
 import time
 
 import pytest
-from nats.errors import ConnectionClosedError, OutboundBufferLimitError
-from orderflow.common.natsio import MAX_PENDING_BYTES
-from orderflow.ingestion.publisher import NatsPublisher
+from nats.errors import ConnectionClosedError
+from orderflow.ingestion.publisher import _MAX_UNSENT_BYTES, NatsPublisher
 from orderflow.v1 import orderflow_pb2 as pb
 from prometheus_client import REGISTRY
 
@@ -15,13 +15,14 @@ class FakeNats:
     """Records core publishes. It has no jetstream(), so using JetStream would fail the test."""
 
     def __init__(self):
+        self.is_connected = True
+        self.is_closed = False
         self.pending_data_size = 0
-        self.error = None
         self.sent = []
 
     async def publish(self, subject, payload):
-        if self.error:
-            raise self.error
+        if self.is_closed:
+            raise ConnectionClosedError
         self.sent.append((subject, payload))
 
 
@@ -60,8 +61,8 @@ def metric(name, **labels):
 async def test_each_type_is_stamped_and_published_on_its_subject(
     nc, publisher, method, message, kind
 ):
-    recv_ns = message.meta.recv_ts_ns
     count = metric("orderflow_ingestion_messages_total", type=kind, symbol=BTC)
+    before_ns = time.time_ns()
 
     await getattr(publisher, method)(message)
 
@@ -71,7 +72,7 @@ async def test_each_type_is_stamped_and_published_on_its_subject(
     assert sent == message
     assert sent.meta.seq == 1
     assert sent.meta.run_id > 0
-    assert recv_ns <= sent.meta.pub_ts_ns <= time.time_ns()
+    assert before_ns <= sent.meta.pub_ts_ns <= time.time_ns()
     assert metric("orderflow_ingestion_messages_total", type=kind, symbol=BTC) == count + 1
 
 
@@ -113,24 +114,25 @@ async def test_status_follows_the_connection(nc, publisher):
     assert all(0 < s.sent_ns <= time.time_ns() for s in statuses)
 
 
-@pytest.mark.parametrize("error", [OutboundBufferLimitError(), ConnectionResetError()])
-async def test_an_outage_drops_messages_and_leaves_a_sequence_gap(nc, publisher, error):
+async def test_an_outage_drops_messages_and_leaves_a_sequence_gap(nc, publisher):
     dropped = metric(DROPPED)
+    published = metric("orderflow_ingestion_messages_total", type="quote", symbol=BTC)
 
-    nc.error = error
+    nc.is_connected = False
     await publisher.on_quote(pb.Quote(meta=meta()))
     await publisher.publish_status()
-    nc.error = None
+    nc.is_connected = True
     await publisher.on_quote(pb.Quote(meta=meta()))
 
     assert metric(DROPPED) == dropped + 2
+    assert metric("orderflow_ingestion_messages_total", type="quote", symbol=BTC) == published + 1
     [(_, payload)] = nc.sent
     assert pb.Quote.FromString(payload).meta.seq == 2
 
 
 async def test_nothing_is_buffered_once_nats_stops_reading(nc, publisher):
     dropped = metric(DROPPED)
-    nc.pending_data_size = MAX_PENDING_BYTES + 1
+    nc.pending_data_size = _MAX_UNSENT_BYTES + 1
 
     await publisher.on_quote(pb.Quote(meta=meta()))
 
@@ -138,8 +140,20 @@ async def test_nothing_is_buffered_once_nats_stops_reading(nc, publisher):
     assert metric(DROPPED) == dropped + 1
 
 
+async def test_a_long_burst_is_not_mistaken_for_a_stall(nc, publisher):
+    dropped = metric(DROPPED)
+    nc.pending_data_size = _MAX_UNSENT_BYTES + 1
+    # Like nats-py's own flusher, this can run only while the publisher waits.
+    asyncio.get_running_loop().call_soon(setattr, nc, "pending_data_size", 0)
+
+    await publisher.on_quote(pb.Quote(meta=meta()))
+
+    assert len(nc.sent) == 1
+    assert metric(DROPPED) == dropped
+
+
 async def test_a_permanently_closed_client_is_not_hidden(nc, publisher):
-    nc.error = ConnectionClosedError()
+    nc.is_connected, nc.is_closed = False, True
 
     with pytest.raises(ConnectionClosedError):
         await publisher.on_quote(pb.Quote(meta=meta()))

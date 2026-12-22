@@ -5,19 +5,17 @@ import logging
 
 import nats
 from nats.aio.client import Client
-from nats.errors import Error, SlowConsumerError
+from nats.errors import SlowConsumerError
 from orderflow.common.config import NatsSettings
-from prometheus_client import Counter
-
-# How much unsent data one client holds while NATS is unreachable.
-MAX_PENDING_BYTES = 2 * 1024 * 1024
+from prometheus_client import Counter, Gauge
 
 _RECONNECT_WAIT_S = 1
-# Longest a publish may block when NATS is connected but not reading.
-_FLUSH_TIMEOUT_S = 1.0
+# Two unanswered pings mean the link is dead. nats-py's default of 120 s would take minutes.
+_PING_INTERVAL_S = 10
 # Shorter than the 10 seconds Docker waits before killing a container.
 _CLOSE_TIMEOUT_S = 5.0
 
+_CONNECTED = Gauge("orderflow_nats_connected", "1 while connected to NATS, otherwise 0")
 _SLOW_CONSUMER_DROPS = Counter(
     "orderflow_nats_slow_consumer_drops_total",
     "Messages NATS delivered but this service was too slow to accept",
@@ -31,32 +29,29 @@ async def connect_nats(settings: NatsSettings, name: str) -> Client:
 
     Each failed attempt is logged, so a wrong address or password is visible.
     """
-    return await nats.connect(
+    nc = await nats.connect(
         settings.url,
         user=settings.user,
         password=settings.password,
         name=name,
         max_reconnect_attempts=-1,
         reconnect_time_wait=_RECONNECT_WAIT_S,
-        pending_size=MAX_PENDING_BYTES,
-        flush_timeout=_FLUSH_TIMEOUT_S,
+        ping_interval=_PING_INTERVAL_S,
         error_cb=_on_error,
         disconnected_cb=_on_disconnected,
         reconnected_cb=_on_reconnected,
         closed_cb=_on_closed,
     )
+    _CONNECTED.set(1)
+    return nc
 
 
 async def close_nats(nc: Client) -> None:
-    """Send what is buffered, then close. Never blocks shutdown for long, and never raises
-    because NATS is unreachable."""
+    """Send what is buffered, then close. Never blocks shutdown for long and never raises."""
     try:
         async with asyncio.timeout(_CLOSE_TIMEOUT_S):
-            try:
-                await nc.drain()
-            except Error:  # not connected, so there is nowhere to send the buffer
-                await nc.close()
-    except OSError as error:  # includes TimeoutError
+            await (nc.drain() if nc.is_connected else nc.close())
+    except Exception as error:  # nats-py raises many types when the connection is already gone
         log.warning("NATS did not close cleanly: %r", error)
 
 
@@ -68,12 +63,15 @@ async def _on_error(error: Exception) -> None:
 
 
 async def _on_disconnected() -> None:
+    _CONNECTED.set(0)
     log.warning("NATS disconnected")
 
 
 async def _on_reconnected() -> None:
+    _CONNECTED.set(1)
     log.info("NATS reconnected")
 
 
 async def _on_closed() -> None:
+    _CONNECTED.set(0)
     log.info("NATS connection closed")

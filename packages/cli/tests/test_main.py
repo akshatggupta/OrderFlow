@@ -11,6 +11,7 @@ def invoke(monkeypatch):
 
 
 class FakeNats:
+    is_connected = True
     drained = False
 
     def jetstream(self):

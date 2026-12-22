@@ -1,14 +1,13 @@
 """Publishes feed events to NATS. This is the fast path: no logging, disk or database."""
 
+import asyncio
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from nats.aio.client import Client
-from nats.errors import OutboundBufferLimitError
 from orderflow.common import subjects
 from orderflow.common.metrics import latency_histogram
-from orderflow.common.natsio import MAX_PENDING_BYTES
 from orderflow.ingestion.feed import Sink
 from orderflow.v1 import orderflow_pb2 as pb
 from prometheus_client import Counter, Histogram
@@ -18,7 +17,7 @@ _LABELS = ("type", "symbol")
 _PUBLISHED = Counter("orderflow_ingestion_messages_total", "Messages sent to NATS", _LABELS)
 _DROPPED = Counter(
     "orderflow_ingestion_dropped_total",
-    "Messages dropped because NATS was unreachable and the buffer was full",
+    "Messages dropped because NATS was unreachable or not reading",
 )
 # Mostly network distance, so it needs wider buckets than latency inside the pipeline.
 _EXCHANGE_LATENCY = Histogram(
@@ -30,6 +29,13 @@ _EXCHANGE_LATENCY = Histogram(
 _PUBLISH_LATENCY = latency_histogram(
     "orderflow_receive_to_publish_seconds", "Receipt to publish inside ingestion", _LABELS
 )
+
+# A burst fits easily, but old prices do not pile up when NATS stops reading. It must stay below
+# nats-py's own 2 MB limit, where publish starts to block.
+_MAX_UNSENT_BYTES = 256 * 1024
+# nats-py writes only while we wait, so a long burst can reach the limit with NATS healthy. This
+# pause lets a healthy NATS catch up. Normal traffic never gets here.
+_CATCH_UP_S = 0.005
 
 _NS_PER_MS = 1_000_000
 _NS_PER_S = 1_000_000_000
@@ -131,16 +137,15 @@ class NatsPublisher(Sink):
     async def _send(self, subject: str, payload: bytes) -> bool:
         """Hand a message to the NATS client. Returns False if an outage forced a drop.
 
-        A permanently closed client still raises, so that the service restarts.
+        nats-py would keep messages during an outage and send them all on reconnect, as if old
+        prices were live. A permanently closed client raises, so that the service restarts.
         """
-        # nats-py empties its buffer before publish returns, unless NATS stopped reading.
-        # Without this check it would block on every message and keep buffering.
-        if self._nc.pending_data_size <= MAX_PENDING_BYTES:
-            try:
-                await self._nc.publish(subject, payload)
-                return True
-            except (OutboundBufferLimitError, OSError):
-                # The feed must not see an OSError: it means "exchange disconnected" there.
-                pass
-        _DROPPED.inc()
-        return False
+        nc = self._nc
+        if nc.pending_data_size > _MAX_UNSENT_BYTES:
+            await asyncio.sleep(_CATCH_UP_S)
+        reachable = nc.is_connected or nc.is_closed
+        if not reachable or nc.pending_data_size > _MAX_UNSENT_BYTES:
+            _DROPPED.inc()
+            return False
+        await nc.publish(subject, payload)
+        return True
