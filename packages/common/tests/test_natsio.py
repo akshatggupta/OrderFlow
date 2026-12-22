@@ -86,6 +86,17 @@ async def test_other_errors_are_logged(caplog):
     assert "boom" in caplog.text
 
 
+async def test_the_connected_metric_follows_an_outage():
+    await natsio._on_disconnected()
+    assert REGISTRY.get_sample_value(CONNECTED) == 0
+    await natsio._on_reconnected()
+    assert REGISTRY.get_sample_value(CONNECTED) == 1
+
+
+def test_closing_fits_in_the_ten_seconds_docker_allows():
+    assert natsio._CLOSE_TIMEOUT_S <= 8  # the feed needs about a second of its own
+
+
 async def test_close_drains_a_connected_client():
     nc = FakeClient()
 

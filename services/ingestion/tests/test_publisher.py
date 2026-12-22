@@ -2,6 +2,7 @@ import asyncio
 import time
 
 import pytest
+from nats.aio.client import DEFAULT_PENDING_SIZE
 from nats.errors import ConnectionClosedError
 from orderflow.ingestion.publisher import _MAX_UNSENT_BYTES, NatsPublisher
 from orderflow.v1 import orderflow_pb2 as pb
@@ -138,6 +139,10 @@ async def test_nothing_is_buffered_once_nats_stops_reading(nc, publisher):
 
     assert nc.sent == []
     assert metric(DROPPED) == dropped + 1
+
+
+def test_we_drop_before_nats_py_starts_to_block():
+    assert _MAX_UNSENT_BYTES < DEFAULT_PENDING_SIZE
 
 
 async def test_a_long_burst_is_not_mistaken_for_a_stall(nc, publisher):

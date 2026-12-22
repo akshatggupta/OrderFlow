@@ -766,7 +766,7 @@ The FIX client, parser, `initiator.cfg`, `store/`, both `FIX44.xml` copies and t
 |---|---|
 | Deribit disconnects | Ingestion reconnects. Status shows disconnected, strategies stop, and the dashboard shows "stale". Trades during the gap are missed. |
 | Ingestion crashes | Docker restarts it. The new `run_id` makes strategies reset. |
-| NATS restarts | Clients reconnect. JetStream data survives on disk. Live messages in between are lost: ingestion drops and counts them, so an old price is never sent as a live one. If NATS freezes without closing the connection, up to about 30 seconds of old prices can arrive when it resumes, so consumers that act on prices check the age of `recv_ts_ns`. |
+| NATS restarts | Clients reconnect. JetStream data survives on disk. Live messages in between are lost: ingestion drops and counts them, so an old price is never sent as a live one. If NATS freezes without closing the connection, up to about 30 seconds' worth of prices can arrive when it resumes, each as old as the freeze was long, so consumers that act on prices check the age of `recv_ts_ns`. |
 | Database is down | Recorder waits and catches up from JetStream within 24 hours. The fast path is unaffected. |
 | Recorder, Candles or Notifier crashes | Resumes from JetStream |
 | Strategy is too slow | Skips to the newest quote, and a counter shows how many were skipped |
