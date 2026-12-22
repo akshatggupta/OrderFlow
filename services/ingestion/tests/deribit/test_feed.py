@@ -2,12 +2,17 @@
 
 import asyncio
 import logging
+import time
 from dataclasses import replace
+from unittest.mock import AsyncMock
 
 import pytest
 from orderflow.ingestion.deribit.feed import Backoff
 from orderflow.ingestion.deribit.limits import Limits
+from orderflow.ingestion.deribit.session import DeribitSession, RateLimited
+from orderflow.ingestion.publisher import NatsPublisher
 from prometheus_client import REGISTRY
+from websockets.exceptions import ConnectionClosedOK
 
 HEARTBEAT, AUTH, SUBSCRIBE, TEST = (
     "public/set_heartbeat",
@@ -37,6 +42,7 @@ def metric(name: str, **labels: str) -> float:
 
 
 async def test_session_without_credentials_makes_two_requests(harness):
+    started_ns = time.time_ns()
     async with harness.running():
         await harness.until(lambda: harness.sink.tickers)
 
@@ -50,7 +56,7 @@ async def test_session_without_credentials_makes_two_requests(harness):
             346277667,
             346277668,
         ]
-        assert harness.sink.quotes[0].meta.recv_ts_ns > 0
+        assert started_ns < harness.sink.quotes[0].meta.recv_ts_ns <= time.time_ns()
 
 
 async def test_session_with_credentials_makes_three_requests(harness, credentials):
@@ -156,13 +162,30 @@ async def test_malformed_frames_are_counted_and_skipped(harness, frames):
     bad_number = (
         b'{"method":"subscription","params":{"channel":"quote.X","data":{"timestamp":"x"}}}'
     )
-    harness.server.frames = [b"{not json", bad_number, *frames("ticker")[:1]]
+    too_big = frames("quote")[0].replace(b"1797929869631", b"9" * 19)  # does not fit an int64
+    harness.server.frames = [b"{not json", bad_number, too_big, *frames("ticker")[:1]]
     before = metric("decode_errors")
     async with harness.running():
         await harness.until(lambda: harness.sink.tickers)
 
-        assert metric("decode_errors") == before + 2
+        assert metric("decode_errors") == before + 3
+        assert harness.sink.quotes == []
         assert len(harness.server.sessions) == 1
+
+
+@pytest.mark.parametrize("name", [b"", b"BTC.PERP", b"BTC PERP", b">", b"BTC\\n"])
+async def test_a_name_that_cannot_be_a_subject_does_not_stop_the_feed(harness, frames, name):
+    """Uses the real publisher, because building the subject is what fails."""
+    bad_name = frames("quote")[0].replace(b'"SOL_USDC-PERPETUAL"', b'"' + name + b'"')
+    harness.server.frames = [bad_name, *frames("ticker")[:1]]
+    harness.sink = NatsPublisher(nc := AsyncMock(is_connected=True, pending_data_size=0), "deribit")
+    before = metric("decode_errors")
+    async with harness.running() as feed:
+        await harness.until(lambda: nc.publish.called or feed.done())
+
+        assert not feed.done()
+        assert metric("decode_errors") == before + 1
+        assert nc.publish.call_args.args[0].startswith("marketdata.ticker.")
 
 
 @pytest.mark.parametrize("problem", [ValueError("sink"), OSError("sink"), TimeoutError("sink")])
@@ -291,6 +314,19 @@ async def test_error_10028_ends_the_session_and_waits_longer(
     assert harness.server.methods[0].count(method) == 1
 
 
+async def test_error_10028_is_seen_when_the_server_closes_at_once(credentials, fast):
+    """The server has closed, so our next send fails while its reason is still unread."""
+    ws = AsyncMock()
+    ws.recv.side_effect = [
+        b'{"id":2,"result":{"expires_in":900}}',
+        b'{"id":null,"error":{"code":10028,"message":"too_many_requests"}}',
+    ]
+    ws.send.side_effect = [None, None, ConnectionClosedOK(None, None)]
+
+    with pytest.raises(RateLimited):
+        await DeribitSession(ws, ["BTC-PERPETUAL"], credentials, AsyncMock(), fast).run()
+
+
 async def test_invalid_credentials_are_never_sent_again(harness, credentials, refuse, caplog):
     harness.server.replies[AUTH] = lambda params: refuse(13004)
     harness.server.drops = 100
@@ -319,6 +355,7 @@ def test_default_limits_respect_deribit():
     assert 30 <= limits.heartbeat_s <= 60
     assert limits.healthy_after_s >= 60
     assert limits.rate_limited_wait_s >= 60
+    assert limits.silence_s <= 15  # a dead feed must be noticed quickly
 
     backoff = Backoff(limits)
     for expected in (0.5, 1, 2, 4, 7, 7):

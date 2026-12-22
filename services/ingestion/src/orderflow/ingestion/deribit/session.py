@@ -6,6 +6,7 @@ a request.
 """
 
 import asyncio
+import contextlib
 import logging
 import time
 from collections.abc import Iterable
@@ -28,6 +29,7 @@ from orderflow.ingestion.deribit.metrics import DECODE_ERRORS, EXCHANGE_REQUESTS
 from orderflow.ingestion.feed import Sink
 from orderflow.v1 import orderflow_pb2 as pb
 from websockets.asyncio.client import ClientConnection
+from websockets.exceptions import ConnectionClosed
 
 logger = logging.getLogger(__name__)
 
@@ -158,7 +160,9 @@ class DeribitSession:
             "params": params,
         }
         EXCHANGE_REQUESTS.labels(method).inc()
-        await self._ws.send(msgspec.json.encode(request).decode())
+        # When closed, the next receive reports it, after any reason the server sent first.
+        with contextlib.suppress(ConnectionClosed):
+            await self._ws.send(msgspec.json.encode(request).decode())
 
     async def _log_in(self, credentials: Credentials) -> None:
         await self._request(

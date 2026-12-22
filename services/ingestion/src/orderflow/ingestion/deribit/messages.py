@@ -1,8 +1,9 @@
 """The parts of Deribit's JSON that we read. Unknown fields are ignored."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
 import msgspec
+from orderflow.common.subjects import TOKEN_PATTERN
 
 
 class Params(msgspec.Struct):
@@ -31,8 +32,12 @@ class Frame(msgspec.Struct):
     error: RpcError | None = None
 
 
+# Becomes part of a NATS subject. An unusable name is a decode error, not a crash in the sink.
+InstrumentName = Annotated[str, msgspec.Meta(pattern=TOKEN_PATTERN)]
+
+
 class Quote(msgspec.Struct):
-    instrument_name: str
+    instrument_name: InstrumentName
     timestamp: int
     best_bid_price: float | None = None  # null when that side of the book is empty
     best_bid_amount: float | None = None
@@ -41,7 +46,7 @@ class Quote(msgspec.Struct):
 
 
 class Trade(msgspec.Struct):
-    instrument_name: str
+    instrument_name: InstrumentName
     timestamp: int
     trade_id: str
     trade_seq: int
@@ -57,7 +62,7 @@ class TickerStats(msgspec.Struct):
 
 
 class Ticker(msgspec.Struct):
-    instrument_name: str
+    instrument_name: InstrumentName
     timestamp: int
     mark_price: float
     index_price: float = 0.0

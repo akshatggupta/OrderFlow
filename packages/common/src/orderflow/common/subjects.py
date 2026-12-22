@@ -9,12 +9,13 @@ ALL_SIGNALS = "signals.>"
 ALL_PAPER = "paper.>"
 
 # Dots, wildcards and whitespace have a meaning in NATS subjects.
-_TOKEN = re.compile(r"[^\s.*>]+")
+TOKEN_PATTERN = r"\A[^\s.*>]+\Z"
+_TOKEN = re.compile(TOKEN_PATTERN)
 
 
 def _join(*tokens: str) -> str:
     for token in tokens:
-        if not _TOKEN.fullmatch(token):
+        if not _TOKEN.match(token):
             raise ValueError(f"Not a valid NATS subject token: {token!r}")
     return ".".join(tokens)
 
