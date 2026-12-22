@@ -26,6 +26,6 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM base
 RUN useradd --system --no-create-home orderflow
 COPY --from=build /app/.venv .venv
-ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
+ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 METRICS_HOST=0.0.0.0
 USER orderflow
 ENTRYPOINT ["orderflow"]

@@ -1,5 +1,5 @@
 import pytest
-from orderflow.common.config import MissingSettingError
+from orderflow.common.config import SettingError
 from orderflow.ingestion.config import (
     DEFAULT_WS_URL,
     Credentials,
@@ -11,14 +11,14 @@ from orderflow.ingestion.config import (
 def test_defaults_need_only_the_nats_password():
     settings = IngestionSettings.from_env({"NATS_SVC_PASSWORD": "pw"})
 
-    assert settings.metrics_port == 9100
+    assert settings.metrics.port == 9100
     assert settings.deribit.url == DEFAULT_WS_URL
     assert settings.deribit.symbols == ("BTC-PERPETUAL", "ETH-PERPETUAL", "SOL_USDC-PERPETUAL")
     assert settings.deribit.credentials is None
 
 
 def test_the_nats_password_is_required():
-    with pytest.raises(MissingSettingError, match="NATS_SVC_PASSWORD"):
+    with pytest.raises(SettingError, match="NATS_SVC_PASSWORD"):
         IngestionSettings.from_env({})
 
 
@@ -30,12 +30,25 @@ def test_symbols_are_split_and_trimmed():
     ("env", "credentials"),
     [
         ({"DERIBIT_CLIENT_ID": "id", "DERIBIT_CLIENT_SECRET": "s"}, Credentials("id", "s")),
-        ({"DERIBIT_CLIENT_ID": "id"}, None),
-        ({"DERIBIT_CLIENT_SECRET": "s"}, None),
+        ({"DERIBIT_CLIENT_ID": "", "DERIBIT_CLIENT_SECRET": " "}, None),
     ],
 )
-def test_credentials_need_both_parts(env, credentials):
+def test_credentials_are_optional(env, credentials):
     assert DeribitSettings.from_env(env).credentials == credentials
+
+
+@pytest.mark.parametrize(
+    ("env", "problem"),
+    [
+        ({"DERIBIT_CLIENT_ID": "id"}, "DERIBIT_CLIENT_SECRET is required"),
+        ({"DERIBIT_CLIENT_SECRET": "s"}, "DERIBIT_CLIENT_ID is required"),
+        ({"SYMBOLS": " , "}, "SYMBOLS must name at least one instrument"),
+        ({"DERIBIT_WS_URL": "https://www.deribit.com"}, "DERIBIT_WS_URL must start with wss://"),
+    ],
+)
+def test_a_mistake_stops_the_service_before_it_calls_deribit(env, problem):
+    with pytest.raises(SettingError, match=problem):
+        DeribitSettings.from_env(env)
 
 
 def test_secrets_are_not_in_the_repr():

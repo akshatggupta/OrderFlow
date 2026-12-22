@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 
+from orderflow.common.config import MetricsSettings
 from prometheus_client import Histogram, start_http_server
 
 # 50 us to 100 ms: the range that matters inside the pipeline, whose p99 target is 3 ms.
@@ -21,9 +22,9 @@ _LATENCY_BUCKETS = (
 )
 
 
-def start_metrics(port: int) -> None:
+def start_metrics(settings: MetricsSettings) -> None:
     """Serve /metrics from a background thread."""
-    start_http_server(port)
+    start_http_server(settings.port, addr=settings.host)
 
 
 def latency_histogram(name: str, description: str, labels: Sequence[str] = ()) -> Histogram:

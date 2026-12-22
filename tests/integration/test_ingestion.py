@@ -12,6 +12,7 @@ from nats.aio.subscription import Subscription
 from nats.js import JetStreamContext
 from orderflow.cli.probe import probe
 from orderflow.common import subjects
+from orderflow.common.config import MetricsSettings
 from orderflow.ingestion import service
 from orderflow.ingestion.config import DeribitSettings, IngestionSettings
 from orderflow.ingestion.feed import Feed, Sink
@@ -63,7 +64,7 @@ def settings(nats_server: NatsServer) -> IngestionSettings:
     return IngestionSettings(
         nats=nats_server.svc,
         deribit=DeribitSettings(url="unused", symbols=(), credentials=None),
-        metrics_port=0,  # any free port
+        metrics=MetricsSettings(port=0),  # any free port
     )
 
 

@@ -2,7 +2,7 @@ import asyncio
 import itertools
 
 import pytest
-from orderflow.common.config import NatsSettings
+from orderflow.common.config import MetricsSettings, NatsSettings
 from orderflow.ingestion import service
 from orderflow.ingestion.config import DeribitSettings, IngestionSettings
 from orderflow.v1 import orderflow_pb2 as pb
@@ -10,11 +10,13 @@ from orderflow.v1 import orderflow_pb2 as pb
 SETTINGS = IngestionSettings(
     nats=NatsSettings(url="nats://unused", password="pw"),
     deribit=DeribitSettings(url="ws://unused", symbols=("BTC-PERPETUAL",), credentials=None),
-    metrics_port=0,
+    metrics=MetricsSettings(port=0),
 )
 
 
 class FakeNats:
+    is_connected = True
+    is_closed = False
     pending_data_size = 0
 
     def __init__(self):
@@ -61,7 +63,7 @@ def nc(monkeypatch):
         return client
 
     monkeypatch.setattr(service, "connect_nats", connect)
-    monkeypatch.setattr(service, "start_metrics", lambda port: None)
+    monkeypatch.setattr(service, "start_metrics", lambda settings: None)
     monkeypatch.setattr(service, "_STATUS_INTERVAL_S", 0.02)
     return client
 

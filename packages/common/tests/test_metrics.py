@@ -1,6 +1,7 @@
 from urllib.request import urlopen
 
 from orderflow.common import metrics
+from orderflow.common.config import MetricsSettings
 from prometheus_client import REGISTRY
 
 
@@ -19,7 +20,7 @@ def test_latency_histogram_covers_50_microseconds_to_100_ms():
 
 
 def test_start_metrics_serves_the_registry(unused_tcp_port):
-    metrics.start_metrics(unused_tcp_port)
+    metrics.start_metrics(MetricsSettings(port=unused_tcp_port))
 
     with urlopen(f"http://127.0.0.1:{unused_tcp_port}/metrics", timeout=5) as response:
         assert b"python_info" in response.read()

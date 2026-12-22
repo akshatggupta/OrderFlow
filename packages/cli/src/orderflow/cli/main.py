@@ -5,7 +5,7 @@ from importlib.metadata import entry_points
 
 import click
 from orderflow.cli.probe import probe as measure_latency
-from orderflow.common.config import MissingSettingError, NatsSettings
+from orderflow.common.config import NatsSettings, SettingError
 from orderflow.common.natsio import close_nats, connect_nats
 from orderflow.common.runtime import run_service
 from orderflow.common.streams import STREAMS, ensure_streams
@@ -59,5 +59,5 @@ async def _setup() -> None:
 def _run(action: Callable[[], Awaitable[None]]) -> None:
     try:
         run_service(action)
-    except MissingSettingError as error:
+    except SettingError as error:
         raise click.ClickException(str(error)) from None

@@ -15,7 +15,7 @@ _STATUS_INTERVAL_S = 1.0
 async def run(settings: IngestionSettings, feed: Feed | None = None) -> None:
     """Publish the feed until cancelled. If the feed or the status loop fails, both stop."""
     feed = feed or DeribitFeed(settings.deribit)
-    start_metrics(settings.metrics_port)
+    start_metrics(settings.metrics)
     nc = await connect_nats(settings.nats, "ingestion")
     try:
         publisher = NatsPublisher(nc, feed.exchange)
