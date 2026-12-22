@@ -327,7 +327,7 @@ The old `nats-data` volume holds a `MARKETDATA` stream with the wrong subjects. 
 - `natsio.py`: `connect_nats(settings, name)` as in section 4.1. The error callback counts slow-consumer errors in a metric.
 - `streams.py`: the five streams from ARCHITECTURE.md section 5 and `ensure_streams(js)`. `orderflow setup` calls it.
 - `runtime.py`: `run_service(main)` uses `uvloop.run` when available and `asyncio.run` on Windows. It turns SIGINT and SIGTERM into task cancellation, and the service drains NATS in a `finally` block.
-- `metrics.py`: `start_metrics(port)`, and one histogram helper with buckets from 50 microseconds to 100 ms.
+- `metrics.py`: `start_metrics(settings)`, and one histogram helper with buckets from 50 microseconds to 100 ms.
 
 **4. Feed interface** (`ingestion/feed.py`):
 

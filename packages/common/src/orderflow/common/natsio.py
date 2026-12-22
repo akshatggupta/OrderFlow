@@ -10,7 +10,7 @@ from orderflow.common.config import NatsSettings
 from prometheus_client import Counter, Gauge
 
 _RECONNECT_WAIT_S = 1
-# Two unanswered pings mean the link is dead. nats-py's default of 120 s would take minutes.
+# nats-py gives up when a third ping is due with two unanswered: 30 s here, 6 minutes by default.
 _PING_INTERVAL_S = 10
 # Shorter than the 10 seconds Docker waits before killing a container.
 _CLOSE_TIMEOUT_S = 5.0
