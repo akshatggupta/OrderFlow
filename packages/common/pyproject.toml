@@ -1,0 +1,17 @@
+[project]
+name = "orderflow-common"
+version = "0.1.0"
+description = "Settings, NATS, metrics and runtime helpers shared by every service"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "nats-py>=2.17,<3",
+    "prometheus-client>=0.27",
+    "uvloop>=0.24; sys_platform != 'win32'",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/orderflow"]

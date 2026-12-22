@@ -1,14 +1,45 @@
+# Workspace root. It ships no code: each package and service has its own pyproject.toml.
 [project]
-name = "orderflow"
+name = "orderflow-workspace"
 version = "0.1.0"
-description = "Add your description here"
+description = "Low-latency market data pipeline built from small services on NATS"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.13"
 dependencies = [
-    "click>=8.3.0",
-    "nats-py>=2.11.0",
-    "quickfix",
-    "click",
-    "python-dotenv"
-
+    "orderflow-cli",
+    "orderflow-ingestion",
 ]
+
+[dependency-groups]
+dev = [
+    "grpcio-tools>=1.86",
+    "pytest>=9.2",
+    "pytest-asyncio>=1.5",
+    "ruff",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/*", "services/*"]
+
+[tool.uv.sources]
+orderflow-cli = { workspace = true }
+orderflow-common = { workspace = true }
+orderflow-contracts = { workspace = true }
+orderflow-ingestion = { workspace = true }
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["*_pb2.py", "*_pb2.pyi"]
+
+[tool.ruff.lint]
+select = ["ASYNC", "B", "E", "F", "I", "RUF", "SIM", "UP", "W"]
+
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib --strict-markers"
+asyncio_mode = "auto"
+testpaths = ["packages", "services", "tests"]
+markers = ["integration: needs Docker (real NATS)"]

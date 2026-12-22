@@ -5,12 +5,21 @@ __pycache__/
 *.egg-info/
 .venv/
 .python-version
+.pytest_cache/
+.ruff_cache/
+dist/
+
+# Node
+node_modules/
+web/dist/
 
 # Nix
 result
 .direnv/
 
+# Secrets
+.env
+env
+
 # OS junk
 .DS_Store
-.env 
-env 
