@@ -30,6 +30,14 @@ def test_metrics_are_local_unless_told_otherwise():
     assert MetricsSettings.from_env(env) == MetricsSettings(host="0.0.0.0", port=9200)
 
 
-def test_a_port_that_is_not_a_number_is_named_in_the_error():
-    with pytest.raises(SettingError, match="METRICS_PORT must be a whole number, not 'abc'"):
-        MetricsSettings.from_env({"METRICS_PORT": "abc"})
+@pytest.mark.parametrize("port", ["abc", "-1", "70000"])
+def test_an_unusable_port_is_named_in_the_error(port):
+    with pytest.raises(SettingError, match=f"METRICS_PORT must be a port number, not '{port}'"):
+        MetricsSettings.from_env({"METRICS_PORT": port})
+
+
+@pytest.mark.parametrize("address", ["nats:4222", "nats://", "nats://svc:hunter2@x:99999"])
+def test_an_unusable_url_is_named_without_showing_it(address):
+    with pytest.raises(SettingError, match="NATS_URL must be a URL such as") as caught:
+        NatsSettings.from_env({"NATS_URL": address, "NATS_SVC_PASSWORD": "pw"})
+    assert "hunter2" not in str(caught.value)

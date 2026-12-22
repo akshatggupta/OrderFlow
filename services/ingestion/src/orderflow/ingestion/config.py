@@ -11,6 +11,7 @@ from orderflow.common.config import (
     SettingError,
     optional,
     require,
+    url,
 )
 
 DEFAULT_WS_URL = "wss://www.deribit.com/ws/api/v2"
@@ -31,10 +32,11 @@ class DeribitSettings:
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> Self:
-        url = optional(env, "DERIBIT_WS_URL", DEFAULT_WS_URL)
-        if not url.startswith(("wss://", "ws://")):
-            raise SettingError("DERIBIT_WS_URL", "must start with wss://")
-        return cls(url=url, symbols=_symbols(env), credentials=_credentials(env))
+        return cls(
+            url=url(env, "DERIBIT_WS_URL", DEFAULT_WS_URL, schemes=("wss", "ws")),
+            symbols=_symbols(env),
+            credentials=_credentials(env),
+        )
 
 
 @dataclass(frozen=True, slots=True)

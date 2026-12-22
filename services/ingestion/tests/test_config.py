@@ -43,7 +43,10 @@ def test_credentials_are_optional(env, credentials):
         ({"DERIBIT_CLIENT_ID": "id"}, "DERIBIT_CLIENT_SECRET is required"),
         ({"DERIBIT_CLIENT_SECRET": "s"}, "DERIBIT_CLIENT_ID is required"),
         ({"SYMBOLS": " , "}, "SYMBOLS must name at least one instrument"),
-        ({"DERIBIT_WS_URL": "https://www.deribit.com"}, "DERIBIT_WS_URL must start with wss://"),
+        (
+            {"DERIBIT_WS_URL": "https://www.deribit.com"},
+            "DERIBIT_WS_URL must be a URL such as wss:",
+        ),
     ],
 )
 def test_a_mistake_stops_the_service_before_it_calls_deribit(env, problem):
