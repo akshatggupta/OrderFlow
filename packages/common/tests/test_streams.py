@@ -1,5 +1,6 @@
 from nats.js.api import DiscardPolicy, RetentionPolicy, StorageType
 from nats.js.errors import NotFoundError
+
 from orderflow.common.streams import STREAMS, ensure_streams
 
 DAY_S = 24 * 3600

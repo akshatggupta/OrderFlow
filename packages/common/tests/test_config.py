@@ -1,4 +1,5 @@
 import pytest
+
 from orderflow.common.config import (
     DEFAULT_NATS_URL,
     MetricsSettings,

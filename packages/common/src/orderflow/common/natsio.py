@@ -2,12 +2,15 @@
 
 import asyncio
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 import nats
 from nats.aio.client import Client
 from nats.errors import SlowConsumerError
-from orderflow.common.config import NatsSettings
 from prometheus_client import Counter, Gauge
+
+from orderflow.common.config import NatsSettings
 
 _RECONNECT_WAIT_S = 1
 # nats-py gives up when a third ping is due with two unanswered: 30 s here, 6 minutes by default.
@@ -22,6 +25,16 @@ _SLOW_CONSUMER_DROPS = Counter(
 )
 
 log = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def nats_connection(settings: NatsSettings, name: str) -> AsyncIterator[Client]:
+    """A connection for as long as a service runs."""
+    nc = await connect_nats(settings, name)
+    try:
+        yield nc
+    finally:
+        await close_nats(nc)
 
 
 async def connect_nats(settings: NatsSettings, name: str) -> Client:

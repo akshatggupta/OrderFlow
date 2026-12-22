@@ -3,9 +3,10 @@ import logging
 
 import pytest
 from nats.errors import SlowConsumerError
+from prometheus_client import REGISTRY
+
 from orderflow.common import natsio
 from orderflow.common.config import NatsSettings
-from prometheus_client import REGISTRY
 
 DROPS = "orderflow_nats_slow_consumer_drops_total"
 CONNECTED = "orderflow_nats_connected"

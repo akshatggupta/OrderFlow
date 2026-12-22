@@ -3,6 +3,7 @@
 from nats.js import JetStreamContext
 from nats.js.api import DiscardPolicy, RetentionPolicy, StorageType, StreamConfig
 from nats.js.errors import NotFoundError
+
 from orderflow.common import subjects
 
 _DAY_S = 24 * 3600

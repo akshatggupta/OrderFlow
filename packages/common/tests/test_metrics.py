@@ -1,8 +1,9 @@
 from urllib.request import urlopen
 
+from prometheus_client import REGISTRY
+
 from orderflow.common import metrics
 from orderflow.common.config import MetricsSettings
-from prometheus_client import REGISTRY
 
 
 def test_latency_histogram_covers_50_microseconds_to_100_ms():

@@ -84,6 +84,7 @@ message AlertTriggered {
   double value = 5;
   double threshold = 6;
   int64 triggered_ns = 7;
+  string kind = 8;  // price_above, price_below, spread_above, pct_move
 }
 
 message Signal {
@@ -97,4 +98,60 @@ message Signal {
   int64 source_recv_ns = 8;  // recv_ts_ns of the message that caused it
   int64 created_ns = 9;
   int64 expires_ns = 10;
+}
+
+// One simulated fill. At most one per signal.
+message PaperFill {
+  string signal_id = 1;
+  string strategy = 2;
+  string exchange = 3;
+  string symbol = 4;
+  Side side = 5;
+  double amount = 6;  // same unit as Trade.amount
+  double price = 7;
+  double fee = 8;
+  double realized_pnl = 9;  // from the part that closed a position, before the fee
+  string currency = 10;     // of fee and realized_pnl: the coin for inverse contracts
+  int64 filled_ns = 11;
+}
+
+message PaperPosition {
+  string strategy = 1;
+  string exchange = 2;
+  string symbol = 3;
+  double amount = 4;  // negative when short
+  double avg_price = 5;
+  double realized_pnl = 6;  // since the start, after fees
+  double unrealized_pnl = 7;
+  double mark_price = 8;  // the price unrealized_pnl was computed with
+  string currency = 9;
+  int64 updated_ns = 10;
+}
+
+// Request on api.history.candles. The newest candles are returned, oldest first.
+message HistoryRequest {
+  string exchange = 1;
+  string symbol = 2;
+  string interval = 3;
+  int64 before_us = 4;  // only candles that open before this, 0 for no limit
+  uint32 limit = 5;     // 1 to 1000, 0 for 500
+}
+
+message HistoryReply {
+  repeated Candle candles = 1;
+  string error = 2;  // empty on success
+}
+
+// Request on api.history.activity: what the dashboard shows before the first live event.
+message ActivityRequest {
+  uint32 limit = 1;  // per list, 1 to 200, 0 for 50
+}
+
+// Newest first.
+message ActivityReply {
+  repeated AlertTriggered alerts = 1;
+  repeated Signal signals = 2;
+  repeated PaperFill fills = 3;
+  repeated PaperPosition positions = 4;
+  string error = 5;
 }
