@@ -154,8 +154,9 @@ Ingestion publishes only once. A JetStream stream also captures plain core publi
 | `candles.closed.<interval>.<exchange>.<symbol>` | Finished candle | Candles |
 | `alerts.triggered.<rule_id>` | Alert that fired | Alerts |
 | `signals.<strategy>.<exchange>.<symbol>` | Buy or sell signal | Strategy |
-| `paper.fill.<strategy>`, `paper.position.<strategy>` | Simulated results | Paper trading |
+| `paper.fill.<strategy>.<exchange>.<symbol>`, `paper.position.<strategy>.<exchange>.<symbol>` | Simulated results | Paper trading |
 | `api.history.candles` | Request and reply for chart history | History |
+| `api.history.activity` | Request and reply for recent alerts, signals and paper trades | History |
 | `control.alerts.reload` | Tells Alerts to reload its rules | Alerts CLI |
 
 Example: `marketdata.quote.deribit.BTC-PERPETUAL`. The exchange is in the name so a second one can be added without breaking anything.
