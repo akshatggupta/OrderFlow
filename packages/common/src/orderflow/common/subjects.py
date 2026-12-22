@@ -3,6 +3,10 @@
 import re
 
 ALL_MARKET_DATA = "marketdata.>"
+ALL_CLOSED_CANDLES = "candles.closed.>"
+ALL_ALERTS = "alerts.triggered.>"
+ALL_SIGNALS = "signals.>"
+ALL_PAPER = "paper.>"
 
 # Dots, wildcards and whitespace have a meaning in NATS subjects.
 _TOKEN = re.compile(r"[^\s.*>]+")
