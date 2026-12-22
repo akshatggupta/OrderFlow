@@ -33,7 +33,7 @@ orderflow-ingestion = { workspace = true }
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-extend-exclude = ["*_pb2.py", "*_pb2.pyi"]
+extend-exclude = ["*_pb2.py", "*_pb2.pyi", "docs"]
 
 [tool.ruff.lint]
 select = ["ASYNC", "B", "E", "F", "I", "RUF", "SIM", "UP", "W"]
@@ -41,5 +41,6 @@ select = ["ASYNC", "B", "E", "F", "I", "RUF", "SIM", "UP", "W"]
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib --strict-markers"
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["packages", "services", "tests"]
 markers = ["integration: needs Docker (real NATS)"]

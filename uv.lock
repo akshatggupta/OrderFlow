@@ -117,6 +117,7 @@ version = "0.1.0"
 source = { editable = "packages/cli" }
 dependencies = [
     { name = "click" },
+    { name = "nats-py" },
     { name = "orderflow-common" },
     { name = "orderflow-contracts" },
 ]
@@ -124,6 +125,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "click", specifier = ">=8.3" },
+    { name = "nats-py", specifier = ">=2.17,<3" },
     { name = "orderflow-common", editable = "packages/common" },
     { name = "orderflow-contracts", editable = "packages/contracts" },
 ]
@@ -162,16 +164,20 @@ version = "0.1.0"
 source = { editable = "services/ingestion" }
 dependencies = [
     { name = "msgspec" },
+    { name = "nats-py" },
     { name = "orderflow-common" },
     { name = "orderflow-contracts" },
+    { name = "prometheus-client" },
     { name = "websockets" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "msgspec", specifier = ">=0.23,<0.24" },
+    { name = "nats-py", specifier = ">=2.17,<3" },
     { name = "orderflow-common", editable = "packages/common" },
     { name = "orderflow-contracts", editable = "packages/contracts" },
+    { name = "prometheus-client", specifier = ">=0.27" },
     { name = "websockets", specifier = ">=17.4,<18" },
 ]
 
