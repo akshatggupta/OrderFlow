@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The same commands as on a developer's machine, from taskfile.yml.
+  TASK: uvx --from go-task-bin==3.55.0 task
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: 0.13.13
+      - name: Install, and fail if uv.lock is out of date
+        run: uv sync --locked
+      - name: Lint
+        run: $TASK lint
+      - name: Generated protobuf code matches the .proto file
+        run: |
+          $TASK proto
+          git diff --exit-code -- packages/contracts
+      - name: Unit tests
+        run: $TASK test
+      - name: Integration tests
+        run: $TASK test:integration
