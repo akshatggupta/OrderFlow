@@ -1,31 +1,64 @@
-version: '3.9'
+name: orderflow
+
+x-nats-client: &nats-client
+  NATS_URL: nats://nats:4222
+  NATS_SVC_PASSWORD: ${NATS_SVC_PASSWORD}
+
+x-ingestion-image: &ingestion-image
+  image: orderflow-ingestion
+  build:
+    context: .
+    args:
+      SERVICE: ingestion
 
 services:
-    nats:
-        image: nats:2.12-alpine
-        container_name: nats-server
-        command: ["nats-server", "-js", "-m", "8222"]
-        ports:
-            - "4222:4222"
-            - "8222:8222"
-            - "6222:6222"
-        networks:
-            - orderflow-network
-        volumes:
-            - nats-data:/data
-        healthcheck:
-            test: ["CMD", "wget", "--spider", "-q", "http://localhost:8222/healthz"]
-            interval: 10s
-            timeout: 5s
-            retries: 3
-            start_period: 10s 
+  nats:
+    image: nats:2.15-alpine
+    command: ["-c", "/etc/nats/nats.conf"]
+    restart: unless-stopped
+    environment:
+      # NATS parses these values as config text. The inner quotes keep a password such as 123 a string.
+      NATS_SVC_PASSWORD: '"${NATS_SVC_PASSWORD:?set it in .env, see .env.example}"'
+      NATS_WEB_PASSWORD: '"${NATS_WEB_PASSWORD:?set it in .env, see .env.example}"'
+    ports:
+      - "127.0.0.1:${NATS_PORT:-4222}:4222"
+      - "127.0.0.1:${NATS_MONITOR_PORT:-8222}:8222"
+      - "127.0.0.1:${NATS_WEBSOCKET_PORT:-8080}:8080"
+    volumes:
+      - ./infra/nats/nats.conf:/etc/nats/nats.conf:ro
+      - nats-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8222/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+      start_interval: 500ms
 
+  # Creates or updates the JetStream streams, then exits.
+  setup:
+    <<: *ingestion-image
+    command: ["setup"]
+    environment: *nats-client
+    depends_on:
+      nats:
+        condition: service_healthy
 
-networks:
-    orderflow-network:
-        driver: bridge
+  ingestion:
+    <<: *ingestion-image
+    command: ["run", "ingestion"]
+    restart: unless-stopped
+    environment:
+      <<: *nats-client
+      DERIBIT_WS_URL: ${DERIBIT_WS_URL:-}
+      DERIBIT_CLIENT_ID: ${DERIBIT_CLIENT_ID:-}
+      DERIBIT_CLIENT_SECRET: ${DERIBIT_CLIENT_SECRET:-}
+      SYMBOLS: ${SYMBOLS:-}
+    ports:
+      - "127.0.0.1:${INGESTION_METRICS_PORT:-9100}:9100"
+    depends_on:
+      setup:
+        condition: service_completed_successfully
 
 volumes:
-    nats-data:
-        driver: local
-
+  nats-data:

@@ -2,64 +2,51 @@ version: '3'
 
 dotenv: ['.env']
 
+vars:
+  CONTRACTS: packages/contracts
+
 tasks:
   default:
     desc: Show available tasks
-    cmds:
-      - task --list
-
-
-  start:
-    desc: "Start NATS + FIX client + NATS publisher (full pipeline)"
-    cmds:
-      - task: infra
-      - task: service
+    cmd: task --list
 
   infra:
-    desc: "Start NATS via docker-compose"
-    cmds:
-      - docker-compose up -d
-      - echo "Waiting for NATS to be healthy..."
-      - sleep 3
+    desc: Start NATS and wait until it is healthy
+    cmd: docker compose up -d --wait nats
 
-  service:
-    desc: "Run FIX → NATS pipeline"
-    silent: true
-    cmds:
-      - python3 -m orderflow.cli.main service --config src/orderflow/cli/config/initiator.cfg
+  setup:
+    desc: Create or update the JetStream streams
+    cmd: uv run orderflow setup
 
-  status:
-    desc: "Check NATS JetStream status"
-    cmds:
-      - python3 -m orderflow.cli.main status
+  run:
+    desc: "Run one service on this machine, for example: task run -- ingestion"
+    cmd: uv run orderflow run {{.CLI_ARGS}}
+
+  probe:
+    desc: "Measure latency inside the Compose network, for example: task probe -- --count 1000"
+    cmd: docker compose exec ingestion orderflow probe {{.CLI_ARGS}}
 
   stop:
-    desc: "Stop NATS docker-compose services"
-    cmds:
-      - docker-compose down
-
-
-  logs:
-    desc: "Tail NATS server logs"
-    cmds:
-      - docker-compose logs -f nats
-
-  clean:
-    desc: "Clean logs and store files"
-    cmds:
-      - rm -rf src/orderflow/cli/log/ src/orderflow/cli/store/
-      - echo "Cleaned log and store directories"
-
-  install:
-    desc: "Install all dependencies"
-    cmds:
-      - pip install nats-py protobuf grpcio-tools click
+    desc: Stop all containers and keep the stored data
+    cmd: docker compose down
 
   proto:
-    desc: "Recompile protobuf schema"
+    desc: Regenerate the Python code from the .proto file
+    cmd: >-
+      uv run python -m grpc_tools.protoc -I {{.CONTRACTS}}/proto
+      --python_out={{.CONTRACTS}}/src --pyi_out={{.CONTRACTS}}/src
+      {{.CONTRACTS}}/proto/orderflow/v1/orderflow.proto
+
+  lint:
+    desc: Check code style and formatting
     cmds:
-      - python3 -m grpc_tools.protoc
-          -I src/orderflow/cli/proto
-          --python_out=src/orderflow/cli/proto
-          src/orderflow/cli/proto/fix_data.proto
-      - echo "Protobuf compiled"
+      - uv run ruff check .
+      - uv run ruff format --check .
+
+  test:
+    desc: Run the unit tests
+    cmd: uv run pytest -m "not integration" {{.CLI_ARGS}}
+
+  test:integration:
+    desc: Run the integration tests against a real NATS in Docker
+    cmd: uv run pytest -m integration {{.CLI_ARGS}}
