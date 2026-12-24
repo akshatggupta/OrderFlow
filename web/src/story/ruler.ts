@@ -14,16 +14,23 @@ interface Box {
   height: number;
 }
 
+/** The height of the ruler inside the system, as a share of the screen. */
+export const LOW = 0.16;
+/** The room above it for the names of the typical and the slowest time. */
+export const LOW_LABELS = 36;
+
 /** Tick distances in milliseconds, from coarse to fine. Finer ones fade in as the ruler zooms. */
 const LEVELS = [10, 1, 0.1, 0.01] as const;
 
 /**
  * Draws the time ruler and, to its right, the part of time that is inside the system.
+ * Outside the system the cursor is at most `room` pixels high, because the text is above it.
  * Returns where that part and the cursor start, in pixels from the left, and how high the cursor is.
  */
 export function drawRuler(
   ctx: CanvasRenderingContext2D,
   box: Box,
+  room: number,
   moment: Moment,
   colors: Palette,
 ): { field: number; cursor: number; reach: number } {
@@ -32,7 +39,9 @@ export function drawRuler(
   const toX = (time: number) => ((time - moment.from) / span) * width;
   const start = Math.max(toX(0), 0);
   const cursor = toX(moment.time);
-  const reach = height * mix(width < 900 ? 0.46 : 0.42, 0.16, progress(moment.from, -0.6, 0));
+  const low = height * LOW;
+  const high = Math.max(Math.min(height * 0.42, room), low);
+  const reach = mix(high, low, progress(moment.from, -0.6, 0));
 
   ctx.fillStyle = colors.field;
   ctx.fillRect(start, 0, width - start, height);

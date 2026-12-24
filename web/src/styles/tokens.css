@@ -13,6 +13,9 @@
 }
 
 :root {
+  /* Browsers that force a dark mode leave the page alone. */
+  color-scheme: only light;
+
   --paper: #eef0ec;
   --ink: #111411;
   --ink-soft: #565d56;
@@ -20,7 +23,6 @@
   --field: #0a32b4;
   --on-field: #f3f5f1;
   --on-field-soft: #b3c2ff;
-  --field-rule: #3f60cf;
   --buy: #0a32b4;
   --sell: #a92b05;
   --sell-bright: #ff4a1c;
@@ -30,7 +32,6 @@
   --bar: 52px;
 
   --wide: 125%;
-  --narrow: 88%;
 
   --ease: cubic-bezier(0.2, 0.7, 0.1, 1);
 }

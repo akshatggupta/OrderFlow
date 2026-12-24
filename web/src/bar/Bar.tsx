@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { useFeed, usePipeline, type FeedState } from "../data";
 import { Logo } from "./Logo.tsx";
@@ -29,7 +29,7 @@ export function Bar() {
         <Health />
       ) : (
         <a className={styles.open} href="#terminal">
-          Open the terminal
+          <span className={styles.long}>Open the </span>terminal
         </a>
       )}
     </header>
@@ -59,11 +59,18 @@ function useGround(): Ground {
 }
 
 function FeedStatus() {
-  const { state } = useFeed();
+  const { state, testExchange } = useFeed();
   return (
-    <p className={styles.feed} data-state={state} role="status">
-      {FEED_NAME[state]}
-    </p>
+    <>
+      <p className={styles.feed} data-state={state} role="status">
+        {FEED_NAME[state]}
+      </p>
+      {testExchange && (
+        <p className={styles.test} title="Prices and trades come from Deribit's test exchange.">
+          Test<span className={styles.long}> exchange</span>
+        </p>
+      )}
+    </>
   );
 }
 
@@ -76,8 +83,12 @@ function Health() {
         <dt>Messages</dt>
         <dd>{messagesPerSecond.toFixed(0)}/s</dd>
       </div>
-      <Latency name="Typical delay" value={latencyP50Ms} />
-      <Latency name="p99" value={latencyP99Ms} />
+      <Latency value={latencyP50Ms}>
+        <span className={styles.long}>Typical </span>delay
+      </Latency>
+      <Latency className={styles.p99} value={latencyP99Ms}>
+        p99
+      </Latency>
       <div className={styles.trades}>
         <dt>Trades</dt>
         <dd>{state !== "live" ? "\u2013" : rawTrades ? "as they happen" : "in 100 ms batches"}</dd>
@@ -86,10 +97,19 @@ function Health() {
   );
 }
 
-function Latency({ name, value }: { name: string; value: number | null }) {
+interface LatencyProps {
+  value: number | null;
+  className?: string | undefined;
+  children: ReactNode;
+}
+
+function Latency({ value, className, children }: LatencyProps) {
   return (
-    <div title="From ingestion receiving a message to this page receiving it. Only correct when both run on one machine.">
-      <dt>{name}</dt>
+    <div
+      className={className}
+      title="From ingestion receiving a message to this page receiving it. Hidden when it is far longer than a round trip to the server, because then the two clocks do not agree."
+    >
+      <dt>{children}</dt>
       <dd>{value === null ? "\u2013" : `${value.toFixed(1)} ms`}</dd>
     </div>
   );

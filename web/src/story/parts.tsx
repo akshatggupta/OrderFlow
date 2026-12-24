@@ -29,17 +29,17 @@ const CAPTIONS = [
   },
   {
     title: "Copied to everyone at the same time.",
-    text: "NATS brings it to every subscriber in about 0.6 ms. None of them waits for another.",
+    text: "NATS brings it to every live subscriber in about 0.6 ms. None of them waits for another.",
   },
   {
     title: "In their hands after about 0.8 ms.",
-    text: "That is the typical time. Ninety-nine in a hundred arrive within 2 to 3 ms. Both were measured on a development machine, not on a production server.",
+    text: "That is typical. In most runs, 99 in 100 arrived within 2 to 3 ms, measured on a development machine. The recorder and the candles read the stored copy a moment later.",
   },
 ] as const;
 
 export function Outside() {
   return (
-    <div className={styles.outside}>
+    <div className={styles.outside} data-outside>
       <h2>First, a price has to get here.</h2>
       <p>
         The exchange is in London. Crossing the internet takes about 95 ms one way, and no code can
@@ -54,7 +54,7 @@ export function Outside() {
 
 export function Captions() {
   return (
-    <ol className={styles.captions}>
+    <ol className={styles.captions} data-captions>
       {CAPTIONS.map(({ title, text }, i) => (
         <li key={title} data-caption={i + 1}>
           <h3>{title}</h3>
@@ -91,6 +91,7 @@ export function Labels() {
           key={name}
           className={styles.receiver}
           data-node={i}
+          data-receiver
           style={{ "--i": i } as CSSProperties}
         >
           {name}

@@ -1,5 +1,3 @@
-import { useEffect, useState } from "react";
-
 import { useFeed, type FeedState } from "../data";
 import { formatTime } from "./format.ts";
 import styles from "./feedWarning.module.css";
@@ -18,10 +16,7 @@ const TEXT: Record<Exclude<FeedState, "live">, { title: string; detail: string }
 
 /** Says, in the one colour nothing else uses, that the prices on screen are not current. */
 export function FeedWarning() {
-  const { state } = useFeed();
-  const [since, setSince] = useState(Date.now);
-  useEffect(() => setSince(Date.now()), [state]);
-
+  const { state, lastLive } = useFeed();
   if (state === "live") return null;
   const { title, detail } = TEXT[state];
   return (
@@ -32,7 +27,7 @@ export function FeedWarning() {
     >
       <strong>{title}</strong>
       <span>{detail}</span>
-      {state !== "connecting" && <span className="number">Since {formatTime(since)}</span>}
+      {lastLive !== null && <span className="number">Last live at {formatTime(lastLive)}</span>}
     </div>
   );
 }

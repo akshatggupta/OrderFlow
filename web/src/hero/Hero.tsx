@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { amountUnit, useFeed, useMarket, useTrades, type MarketSymbol } from "../data";
+import { amountUnit, useFeed, useTrades, type MarketSymbol } from "../data";
+import { Boundary } from "../lib/Boundary.tsx";
 import { formatAmount, formatPrice, SIDE_NAME } from "../lib/format.ts";
 import { FeedWarning } from "../lib/FeedWarning.tsx";
 import { useStill } from "../lib/motion.ts";
+import { useLastPrice } from "../lib/price.ts";
 import { settle, whenSettled } from "../lib/settled.ts";
 import { Tick } from "../lib/Tick.tsx";
 import styles from "./hero.module.css";
@@ -19,12 +21,16 @@ export function Hero() {
   const onPlain = useCallback(() => setField("plain"), []);
   return (
     <section className={styles.hero} id="top" data-ground="paper">
-      {field === "live" && <TickCanvas still={still} onPlain={onPlain} />}
+      {field === "live" && (
+        <Boundary fallback={null} onError={onPlain}>
+          <TickCanvas still={still} onPlain={onPlain} />
+        </Boundary>
+      )}
       {field === "plain" && <div className={`${styles.field} ${styles.pattern}`} />}
       <LivePrice />
       <div className={styles.foot}>
         <h1 className={styles.title} data-quiet>
-          Every price is published once. Every service has it in about 0.8&nbsp;ms.
+          Every price is published once. Live services have it in about 0.8&nbsp;ms.
         </h1>
         <Legend waves={!still && field !== "plain"} />
       </div>
@@ -34,9 +40,7 @@ export function Hero() {
 
 function LivePrice() {
   const { state } = useFeed();
-  const trade = useTrades(SYMBOL, 1)[0];
-  const { mark } = useMarket(SYMBOL);
-  const price = trade?.price ?? mark;
+  const { price, trade } = useLastPrice(SYMBOL);
   const hasPrice = price !== null;
   useEffect(() => {
     if (hasPrice) settle();
@@ -68,12 +72,12 @@ function Legend({ waves }: { waves: boolean }) {
           <p>
             <Tick side="sell" /> Sells come in from the right.
           </p>
-          <p>Each wave is a real trade on Deribit. A bigger trade makes a stronger wave.</p>
+          <p>Each wave is a trade on Deribit. A bigger trade makes a stronger wave.</p>
         </>
       )}
       <p className={`${styles.last} number`}>
         {trade
-          ? `${SIDE_NAME[trade.side]} ${formatAmount(trade.amount)} ${amountUnit(SYMBOL)} at ${formatPrice(SYMBOL, trade.price)}`
+          ? `Last trade: ${SIDE_NAME[trade.side].toLowerCase()} ${formatAmount(trade.amount)} ${amountUnit(SYMBOL)} at ${formatPrice(SYMBOL, trade.price)}`
           : "Waiting for the first trade."}
       </p>
     </div>

@@ -2,7 +2,6 @@
   position: relative;
   padding: 0 var(--gutter) 24px;
   background: var(--paper);
-  scroll-margin-top: 0;
 }
 
 /* The room the bar takes, in the colour of the section above, so the field folds into the bar. */
@@ -40,7 +39,13 @@
   min-height: 780px;
 }
 
-/* Old prices must not look like prices. */
+/* Old prices must not look like prices, so nothing keeps the colour of its side. */
+.terminal:is([data-feed="stale"], [data-feed="offline"]) {
+  --buy: var(--ink-soft);
+  --sell: var(--ink-soft);
+  --sell-bright: var(--ink-soft);
+}
+
 .terminal:is([data-feed="stale"], [data-feed="offline"]) [data-price] {
   color: var(--ink-soft);
   text-decoration: line-through 2px;
@@ -48,6 +53,21 @@
 
 .terminal:is([data-feed="stale"], [data-feed="offline"]) :is([role="img"], ul, table) {
   opacity: 0.45;
+}
+
+/* Short windows, such as a laptop with browser bars: everything still fits on one screen. */
+@media (min-width: 1200px) and (max-height: 855px) {
+  .grid {
+    grid-template-rows: auto auto minmax(230px, 1fr) 190px;
+    min-height: 580px;
+  }
+}
+
+/* The positions need the most width. */
+@media (min-width: 1200px) and (max-width: 1380px) {
+  .grid {
+    grid-template-columns: minmax(0, 2.05fr) minmax(0, 1.12fr) minmax(0, 0.74fr) 60px minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 1199px) {

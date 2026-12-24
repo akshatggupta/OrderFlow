@@ -33,7 +33,7 @@ interface Props {
   onPlain: () => void;
 }
 
-/** The live field behind the hero. Every wave is a real trade. */
+/** The live field behind the hero. Every wave is a trade. */
 export function TickCanvas({ still, onPlain }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
 
@@ -52,7 +52,9 @@ export function TickCanvas({ still, onPlain }: Props) {
 
     let size: CanvasSize = { width: 0, height: 0, ratio: 1 };
     let quality = 0;
+    let arrangedAt = 0;
     const arrange = () => {
+      arrangedAt = scrollY;
       const ratio = size.ratio * (QUALITIES[quality]?.scale ?? 1);
       canvas.width = Math.round(size.width * ratio);
       canvas.height = Math.round(size.height * ratio);
@@ -66,6 +68,14 @@ export function TickCanvas({ still, onPlain }: Props) {
     // A warning or a longer price moves the text that the field must stay clear of.
     const text = new ResizeObserver(arrange);
     for (const element of canvas.parentElement?.children ?? []) text.observe(element);
+    // Text moves against the field while the page scrolls, so what was measured then is wrong here.
+    let backAtTop = 0;
+    const onScroll = () => {
+      if (scrollY !== 0 || arrangedAt === 0) return;
+      cancelAnimationFrame(backAtTop);
+      backAtTop = requestAnimationFrame(arrange);
+    };
+    addEventListener("scroll", onScroll, { passive: true });
     canvas.addEventListener("webglcontextlost", onPlain);
     const lower = (verdict: Verdict) => {
       quality += 1;
@@ -80,6 +90,8 @@ export function TickCanvas({ still, onPlain }: Props) {
       stop?.();
       stopFitting();
       text.disconnect();
+      removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(backAtTop);
       canvas.removeEventListener("webglcontextlost", onPlain);
       field.dispose();
     };

@@ -3,7 +3,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { fitCanvas } from "../lib/canvas.ts";
 import styles from "./journey.module.css";
 import { Captions, Labels, Outside, RECEIVERS } from "./parts.tsx";
-import { createScene } from "./scene.ts";
+import { createScene, textOf } from "./scene.ts";
 import { formatClock, journeyAt, type Moment } from "./timeline.ts";
 
 const LEAVING = journeyAt(0);
@@ -32,16 +32,20 @@ function StillScene({ moment, children }: { moment: Moment; children: ReactNode 
     if (!root.current || !canvas.current) return;
     const scene = createScene(root.current, canvas.current, RECEIVERS.length);
     if (!scene) return;
-    return fitCanvas(canvas.current, (size) => {
-      scene.resize(size);
-      scene.draw(moment);
-    });
+    return fitCanvas(
+      canvas.current,
+      (size) => {
+        scene.resize(size);
+        scene.draw(moment);
+      },
+      textOf(root.current),
+    );
   }, [moment]);
 
   return (
     <div ref={root} className={styles.scene} data-ground="paper">
       <canvas ref={canvas} className={styles.canvas} aria-hidden="true" />
-      <p className={`${styles.clock} number`}>
+      <p className={`${styles.clock} number`} data-clock>
         {formatClock(moment.time)} <small>ms</small>
       </p>
       {children}

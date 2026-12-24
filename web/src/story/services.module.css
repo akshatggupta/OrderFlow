@@ -6,7 +6,7 @@
 
 .title {
   max-width: 19ch;
-  font-size: clamp(34px, 5.4vw, 96px);
+  font-size: clamp(34px, min(5.4vw, 10.5svh), 96px);
 }
 
 .columns {
@@ -116,9 +116,6 @@
 
   .list h3 {
     grid-column: 1 / -1;
-  }
-
-  .list h3 {
     font-size: clamp(28px, 6.6vw, 96px);
   }
 }

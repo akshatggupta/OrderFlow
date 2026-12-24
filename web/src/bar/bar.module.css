@@ -57,6 +57,13 @@
   font-weight: 650;
 }
 
+.test {
+  padding: 2px 9px;
+  border: 1px solid currentColor;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
 .open {
   margin-left: auto;
   padding: 9px 16px;
@@ -103,21 +110,27 @@
   font-weight: 600;
 }
 
-@media (max-width: 899px) {
-  .trades,
-  .health div:first-child {
-    display: none !important;
+@media (max-width: 1023px) {
+  .health :is(.trades, div:first-child) {
+    display: none;
   }
 }
 
-@media (max-width: 599px) {
-  .logo span {
+@media (max-width: 719px) {
+  .logo span,
+  .long,
+  .health .p99 {
     display: none;
   }
 
   .health,
   .feed {
     font-size: 14px;
+  }
+
+  .open,
+  .health dt {
+    text-transform: capitalize;
   }
 
   .health dd {

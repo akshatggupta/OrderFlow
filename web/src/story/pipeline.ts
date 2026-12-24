@@ -1,3 +1,4 @@
+import { addStroke } from "../lib/canvas.ts";
 import { mix } from "../lib/math.ts";
 import type { Palette } from "./ruler.ts";
 import type { Moment } from "./timeline.ts";
@@ -20,16 +21,42 @@ export interface Layout {
   receivers: Point[];
 }
 
-/** Services sit on an arc around NATS, on the right on wide screens and closer together on phones. */
-export function layoutPipeline(width: number, height: number, receivers: number): Layout {
-  const wide = width >= 900;
-  const nats = wide ? { x: width * 0.61, y: height * 0.45 } : { x: width * 0.28, y: height * 0.62 };
-  const radius = wide
-    ? Math.min(width * 0.19, height * 0.35)
-    : Math.min(width * 0.34, height * 0.2);
+/** The part of the screen that is free for the drawing. */
+export interface Area {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/** The loose bytes and the widest ring, in radiuses. */
+const CLOUD = 0.4;
+const RING = 1.03;
+/** How far ingestion stays away from the ring, so that its name fits in between: beside it or above it. */
+const GAP_BESIDE = 56;
+const GAP_ABOVE = 34;
+
+/** The radius at which everything fits into the area when ingestion is left of NATS. */
+export function wideRadius({ left, right, top, bottom }: Area): number {
+  return Math.min((bottom - top) / (2 * RING), (right - left - GAP_BESIDE) / (2 + CLOUD));
+}
+
+/** Services sit on an arc right of NATS. Ingestion is left of it, or above it on phones. */
+export function layoutPipeline(area: Area, wide: boolean, receivers: number): Layout {
+  const width = area.right - area.left;
+  const height = area.bottom - area.top;
+  const radius = Math.max(
+    wide ? wideRadius(area) : Math.min(width * 0.37, (height - GAP_ABOVE) / (CLOUD + 1 + RING)),
+    0,
+  );
+  const spareX = width - GAP_BESIDE - radius * (2 + CLOUD);
+  const spareY = height - GAP_ABOVE - radius * (CLOUD + 1 + RING);
+  const nats = wide
+    ? { x: area.right - radius - spareX / 2, y: (area.top + area.bottom) / 2 }
+    : { x: area.left + width * 0.27, y: area.bottom - radius * RING - spareY / 2 };
   const ingestion = wide
-    ? { x: nats.x - radius * 1.1, y: nats.y }
-    : { x: nats.x, y: nats.y - radius * 1.12 };
+    ? { x: nats.x - radius - GAP_BESIDE, y: nats.y }
+    : { x: nats.x, y: nats.y - radius - GAP_ABOVE };
   const half = wide ? 1.12 : 1.05;
   return {
     ingestion,
@@ -44,19 +71,6 @@ export function layoutPipeline(width: number, height: number, receivers: number)
 
 /** A fixed, scattered number from 0 to 1 for each byte. */
 const scatter = (i: number): number => (Math.sin(i * 127.1 + 4.7) * 43758.5453) % 1;
-
-function stroke(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  angle: number,
-  length: number,
-): void {
-  const dx = (Math.cos(angle) * length) / 2;
-  const dy = (Math.sin(angle) * length) / 2;
-  ctx.moveTo(x - dx, y - dy);
-  ctx.lineTo(x + dx, y + dy);
-}
 
 /** Draws the price as bytes: loose, then packed, then on the wire, then as copies going out from NATS. */
 export function drawPipeline(
@@ -111,7 +125,7 @@ function drawPacket(
   for (let i = 0; i < BYTES; i++) {
     const far = (0.1 + 0.3 * Math.abs(scatter(i))) * radius;
     const around = i * 2.39996;
-    stroke(
+    addStroke(
       ctx,
       x + mix(((i % COLUMNS) - (COLUMNS - 1) / 2) * gapX, Math.cos(around) * far, loose),
       y + mix((Math.floor(i / COLUMNS) - (ROWS - 1) / 2) * gapY, Math.sin(around) * far, loose),
@@ -139,7 +153,7 @@ function drawCopies(
     for (let i = 0; i < BYTES; i++) {
       const angle = ((i + (ring % 2) / 2) / BYTES) * Math.PI * 2;
       const r = distance * radius;
-      stroke(
+      addStroke(
         ctx,
         nats.x + Math.cos(angle) * r,
         nats.y + Math.sin(angle) * r,

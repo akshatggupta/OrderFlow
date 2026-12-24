@@ -75,6 +75,24 @@
   font-size: 13px;
 }
 
+/* The narrowest windows that show all lists side by side. */
+@media (min-width: 1200px) and (max-width: 1380px) {
+  .table,
+  .list li {
+    font-size: 13.5px;
+  }
+
+  .table th,
+  .table td {
+    padding-left: 8px;
+  }
+
+  .table small,
+  .list time {
+    font-size: 12px;
+  }
+}
+
 @media (max-width: 599px) {
   .table {
     font-size: 13px;

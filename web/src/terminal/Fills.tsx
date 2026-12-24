@@ -7,7 +7,7 @@ export function Fills() {
   return (
     <Panel title="Paper fills" area="fills">
       {fills.length === 0 ? (
-        <Empty>No fills yet. A signal becomes a fill at the next real price.</Empty>
+        <Empty>No fills yet. A signal becomes a fill at the next price from the exchange.</Empty>
       ) : (
         <Orders label="Latest paper fills" orders={fills} />
       )}

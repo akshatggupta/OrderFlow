@@ -59,7 +59,7 @@ const SERVICES: Service[] = [
   {
     figure: "paper",
     name: "Paper trading",
-    text: "Fills signals at the next real price, after a delay and with fees. The money is not real.",
+    text: "Fills signals at the next price from the exchange, after a delay and with fees. The money is not real.",
     reads: "Stored signals, live quotes",
     gives: "Fills, positions, profit and loss",
   },

@@ -9,6 +9,7 @@ function decimals(min: number, max = min): Intl.NumberFormat {
 const PRICE: Record<string, Intl.NumberFormat> = { BTC: decimals(1), ETH: decimals(2) };
 const OTHER_PRICE = decimals(2, 4);
 const AMOUNT = decimals(0, 4);
+const PERCENT: Record<number, Intl.NumberFormat> = {};
 const COIN = decimals(8);
 const DOLLARS = decimals(2, 4);
 const COMPACT = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
@@ -39,7 +40,7 @@ function signed(value: number, format: Intl.NumberFormat): string {
 export const formatSignedAmount = (amount: number): string => signed(amount, AMOUNT);
 
 export const formatPercent = (ratio: number, digits: number): string =>
-  `${signed(ratio * 100, decimals(digits))}%`;
+  `${signed(ratio * 100, (PERCENT[digits] ??= decimals(digits)))}%`;
 
 /** Profit in its own currency. Coins need eight decimals, dollars two. */
 export const formatProfit = (value: number, currency: string): string =>

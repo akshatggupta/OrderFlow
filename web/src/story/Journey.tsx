@@ -1,16 +1,18 @@
 import { useEffect, useRef } from "react";
 
-import { useTrades } from "../data";
 import { fitCanvas } from "../lib/canvas.ts";
 import { formatPrice } from "../lib/format.ts";
 import { onVisibleFrame } from "../lib/frame.ts";
 import { useStill } from "../lib/motion.ts";
+import { useLastPrice } from "../lib/price.ts";
 import { whenSettled } from "../lib/settled.ts";
 import styles from "./journey.module.css";
 import { Captions, Labels, Outside, RECEIVERS } from "./parts.tsx";
-import { createScene } from "./scene.ts";
+import { createScene, textOf } from "./scene.ts";
 import { StillJourney } from "./StillJourney.tsx";
 import { formatClock, journeyAt, MEASURED } from "./timeline.ts";
+
+const SYMBOL = "BTC-PERPETUAL";
 
 /** One price on its way through the system, told by scrolling. */
 export function Journey() {
@@ -45,7 +47,7 @@ function MovingJourney() {
     >
       <div className={styles.pin}>
         <canvas ref={canvas} className={styles.canvas} aria-hidden="true" />
-        <p className={`${styles.clock} number`} aria-hidden="true">
+        <p className={`${styles.clock} number`} data-clock aria-hidden="true">
           <span ref={clock}>{formatClock(-MEASURED.network)}</span> <small>ms</small>
         </p>
         <TravellingPrice />
@@ -78,11 +80,15 @@ function followScroll(
     scene.draw(moment);
     clock.textContent = formatClock(moment.time);
   };
-  const stopFitting = fitCanvas(canvas, (size) => {
-    scene.resize(size);
-    drawn = Number.NaN;
-    update();
-  });
+  const stopFitting = fitCanvas(
+    canvas,
+    (size) => {
+      scene.resize(size);
+      drawn = Number.NaN;
+      update();
+    },
+    textOf(root),
+  );
   const stopFrames = onVisibleFrame(root, update);
   return () => {
     stopFitting();
@@ -90,13 +96,13 @@ function followScroll(
   };
 }
 
-/** The latest real price, riding on the cursor of the ruler. */
+/** The current price, riding on the cursor of the ruler. */
 function TravellingPrice() {
-  const trade = useTrades("BTC-PERPETUAL", 1)[0];
-  if (!trade) return null;
+  const { price } = useLastPrice(SYMBOL);
+  if (price === null) return null;
   return (
     <p className={`${styles.travelling} number`} aria-hidden="true">
-      {formatPrice(trade.symbol, trade.price)}
+      {formatPrice(SYMBOL, price)}
     </p>
   );
 }

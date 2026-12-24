@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import { fitCanvas, token } from "../lib/canvas.ts";
+import { addStroke, fitCanvas, token } from "../lib/canvas.ts";
 import { onVisibleFrame } from "../lib/frame.ts";
 import { mix } from "../lib/math.ts";
 import { useStill } from "../lib/motion.ts";
@@ -47,10 +47,7 @@ export function FigureCanvas({ name, className }: Props) {
         ctx.beginPath();
         for (const stroke of shown) {
           if (stroke.bright !== isBright) continue;
-          const dx = (Math.cos(stroke.angle) * stroke.length) / 2;
-          const dy = (Math.sin(stroke.angle) * stroke.length) / 2;
-          ctx.moveTo(stroke.x - dx, stroke.y - dy);
-          ctx.lineTo(stroke.x + dx, stroke.y + dy);
+          addStroke(ctx, stroke.x, stroke.y, stroke.angle, stroke.length);
         }
         ctx.stroke();
       }

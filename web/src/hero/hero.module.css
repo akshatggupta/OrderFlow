@@ -28,6 +28,14 @@
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='17' height='34'%3E%3Cpath d='M1 8.500h8M9 25.500h8' stroke='%23111411' stroke-width='1.100'/%3E%3C/svg%3E");
 }
 
+/* Its lines would look like a strike-through, which means "stale" elsewhere. */
+:root:has(.pattern) [data-ground="paper"] [data-quiet] {
+  background: var(--paper);
+  box-shadow:
+    10px 0 0 var(--paper),
+    -10px 0 0 var(--paper);
+}
+
 .price {
   position: relative;
   container-type: inline-size;
