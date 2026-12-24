@@ -182,6 +182,16 @@ async def test_a_slow_query_is_stopped_and_answered(web: Client, db: asyncpg.Poo
     assert _numbers(await _candles(web)) == [0]
 
 
+async def test_an_answer_too_large_for_nats_is_refused(web: Client, db: asyncpg.Pool) -> None:
+    rows = [(str(number), START, "X" * 6000) for number in range(200)]
+    await db.executemany(
+        "INSERT INTO alert_events VALUES ($1, $2, 7, 'price_above', 'deribit', $3, 2, 1)", rows
+    )
+
+    assert (await _ask(web, pb.ActivityRequest(limit=200))).error
+    assert len((await _ask(web, pb.ActivityRequest(limit=2))).alerts) == 2
+
+
 async def test_requests_are_answered_while_the_database_is_down(
     web: Client, db: asyncpg.Pool, database_server: DatabaseServer
 ) -> None:

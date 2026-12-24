@@ -13,7 +13,7 @@ from prometheus_client import Counter, Histogram
 from orderflow.common import subjects
 from orderflow.common.metrics import start_metrics
 from orderflow.common.natsio import nats_connection
-from orderflow.database.connection import UNAVAILABLE, database
+from orderflow.database.connection import UNAVAILABLE, database, stop_if_cancelled
 from orderflow.history import queries
 from orderflow.history.config import HistorySettings
 from orderflow.v1 import orderflow_pb2 as pb
@@ -70,9 +70,13 @@ async def _serve(nc: Client, pool: asyncpg.Pool, endpoint: Endpoint) -> None:
             _REQUESTS.labels(endpoint.subject, "refused").inc()
             continue
         with _SECONDS.labels(endpoint.subject).time():
-            reply = await _reply(pool, endpoint, msg.data)
+            reply = (await _reply(pool, endpoint, msg.data)).SerializeToString()
+            if len(reply) > nc.max_payload:
+                log.error("The answer to %s is too large: %d bytes", endpoint.subject, len(reply))
+                error = "the answer is too large, ask for less"
+                reply = endpoint.reply(error=error).SerializeToString()
             # Not msg.respond: it would also send back the headers of the request.
-            await nc.publish(msg.reply, reply.SerializeToString())
+            await nc.publish(msg.reply, reply)
 
 
 async def _reply(pool: asyncpg.Pool, endpoint: Endpoint, request: bytes) -> Reply:
@@ -85,6 +89,7 @@ async def _reply(pool: asyncpg.Pool, endpoint: Endpoint, request: bytes) -> Repl
     except DecodeError:
         result, reply = "refused", endpoint.reply(error="the request is not readable")
     except UNAVAILABLE as error:
+        stop_if_cancelled()
         log.warning("Cannot answer %s: %r", endpoint.subject, error)
         result, reply = "failed", endpoint.reply(error="history is unavailable, try again")
     except Exception:

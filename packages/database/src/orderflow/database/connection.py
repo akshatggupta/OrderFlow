@@ -14,13 +14,15 @@ from orderflow.common.config import SettingError, url
 
 DEFAULT_DATABASE_URL = "postgresql://orderflow:orderflow@127.0.0.1:5432/orderflow"
 
-# The database is away or restarting, so the same work can succeed later.
+# The database is away or restarting, so the same work can succeed later. Code that catches this
+# and goes on must call `stop_if_cancelled` first.
 UNAVAILABLE = (
     OSError,  # includes TimeoutError
     asyncpg.PostgresConnectionError,
     asyncpg.OperatorInterventionError,
     asyncpg.InsufficientResourcesError,
     asyncpg.InterfaceError,  # the connection closed under a query
+    asyncpg.InternalClientError,  # the same, at a moment asyncpg does not expect
 )
 
 _RETRY_S = 1
@@ -36,6 +38,17 @@ class DatabaseSettings:
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> Self:
         return cls(url(env, "DATABASE_URL", DEFAULT_DATABASE_URL, schemes=("postgresql",)))
+
+
+def stop_if_cancelled() -> None:
+    """Raise CancelledError if the current task was told to stop.
+
+    A connection that breaks while a task is being cancelled raises its own error instead of the
+    cancellation. Without this check the task would never stop, and its service would hang.
+    """
+    task = asyncio.current_task()
+    if task is not None and task.cancelling():
+        raise asyncio.CancelledError
 
 
 @asynccontextmanager
@@ -62,5 +75,6 @@ async def _connect(settings: DatabaseSettings, max_connections: int) -> asyncpg.
         except asyncpg.ClientConfigurationError:  # also an InterfaceError, but waiting cannot help
             raise SettingError("DATABASE_URL", "has an option that is not valid") from None
         except UNAVAILABLE as error:
+            stop_if_cancelled()
             log.warning("Database is not ready, trying again: %s", type(error).__name__)
             await asyncio.sleep(_RETRY_S)
