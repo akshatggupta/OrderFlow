@@ -1,6 +1,7 @@
 import { lazy, Suspense, useRef, useState } from "react";
 
 import { amountUnit, TIMEFRAMES, useCandles, type MarketSymbol, type Timeframe } from "../data";
+import { Boundary } from "../lib/Boundary.tsx";
 import { useNear } from "../lib/near.ts";
 import { Choice } from "./Choice.tsx";
 import styles from "./chart.module.css";
@@ -38,14 +39,16 @@ export function ChartPanel({ symbol }: { symbol: MarketSymbol }) {
     >
       <div ref={box} className={styles.chart}>
         {near && candles.length > 0 ? (
-          <Suspense>
-            <Chart
-              key={`${symbol} ${timeframe}`}
-              symbol={symbol}
-              timeframe={timeframe}
-              candles={candles}
-            />
-          </Suspense>
+          <Boundary fallback={<Empty>The chart could not be loaded. Reload the page.</Empty>}>
+            <Suspense>
+              <Chart
+                key={`${symbol} ${timeframe}`}
+                symbol={symbol}
+                timeframe={timeframe}
+                candles={candles}
+              />
+            </Suspense>
+          </Boundary>
         ) : (
           <Empty>
             {loading || candles.length > 0

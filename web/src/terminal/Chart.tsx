@@ -7,6 +7,7 @@ import {
   type HistogramData,
   type IChartApi,
   type ISeriesApi,
+  type TickMarkType,
   type UTCTimestamp,
 } from "lightweight-charts";
 import { useEffect, useRef } from "react";
@@ -15,6 +16,7 @@ import type { Candle, MarketSymbol, Timeframe } from "../data";
 import { token } from "../lib/canvas.ts";
 import { coin, formatPrice, formatTime } from "../lib/format.ts";
 import styles from "./chart.module.css";
+import { formatDay, formatMark, onlyGrew } from "./chartData.ts";
 
 /** Room for one candle, in pixels, before anyone zooms. */
 const CANDLE_WIDTH = 9;
@@ -34,9 +36,6 @@ interface Drawing {
 }
 
 const seconds = (candle: Candle) => (candle.time / 1000) as UTCTimestamp;
-
-const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
-const MINUTE = new Intl.DateTimeFormat("en-GB", { timeStyle: "short" });
 
 function create(box: HTMLElement, symbol: MarketSymbol, timeframe: Timeframe): Drawing {
   const buy = token("--buy");
@@ -63,11 +62,11 @@ function create(box: HTMLElement, symbol: MarketSymbol, timeframe: Timeframe): D
       timeVisible: true,
       secondsVisible: timeframe === "1s",
       rightOffset: 4,
-      tickMarkFormatter: (time: number) => (timeframe === "1h" ? DAY : MINUTE).format(time * 1000),
+      tickMarkFormatter: (time: number, type: TickMarkType) => formatMark(time * 1000, type),
     },
     localization: {
       priceFormatter: (price: number) => formatPrice(symbol, price),
-      timeFormatter: (time: number) => `${DAY.format(time * 1000)} ${formatTime(time * 1000)}`,
+      timeFormatter: (time: number) => `${formatDay(time * 1000)} ${formatTime(time * 1000)}`,
     },
     // The wheel always scrolls the page. Zoom with the buttons, a pinch, or by dragging the time axis.
     handleScroll: { mouseWheel: false, vertTouchDrag: false },
@@ -105,12 +104,6 @@ const toVolume = (candle: Candle, { rising, falling }: Drawing): HistogramData<U
   value: candle.volume,
   color: candle.close >= candle.open ? rising : falling,
 });
-
-/** True when the only difference is at the end, which is the case for nearly every update. */
-function onlyGrew(before: Candle[], after: Candle[]): boolean {
-  const added = after.length - before.length;
-  return before.length > 0 && before[0]?.time === after[0]?.time && (added === 0 || added === 1);
-}
 
 export default function Chart({ symbol, timeframe, candles }: Props) {
   const box = useRef<HTMLDivElement>(null);
