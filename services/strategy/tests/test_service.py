@@ -164,3 +164,17 @@ async def test_symbols_do_not_share_their_data(nc):
     await nc.deliver((subjects.quote("other", BTC), message))
 
     assert nc.sent == []
+
+
+async def test_an_exchange_outage_resets_although_no_message_shows_it(nc):
+    await nc.deliver(*trades())
+    disconnected = pb.FeedStatus(exchange="deribit", run_id=7, sent_ns=time.time_ns())
+    await nc.handlers[subjects.ALL_FEED_STATUS](
+        Msg(None, subjects.feed_status("deribit"), data=disconnected.SerializeToString())
+    )
+    await nc.status()
+    await nc.deliver(quote(1))
+    assert nc.sent == []
+
+    await nc.deliver(*trades(first=WARM_UP_TRADES + 1), quote(2))
+    assert len(nc.sent) == 1

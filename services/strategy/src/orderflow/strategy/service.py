@@ -74,9 +74,15 @@ class LiveStrategy:
 
     async def _on_status(self, msg: Msg) -> None:
         try:
-            self._checks.on_status(pb.FeedStatus.FromString(msg.data))
+            status = pb.FeedStatus.FromString(msg.data)
         except DecodeError:
             _DECODE_ERRORS.inc()
+            return
+        self._checks.on_status(status)
+        if not status.connected:  # no message arrives now that would show the break
+            for (exchange, _), runner in self._runners.items():
+                if exchange == status.exchange:
+                    runner.reset("feed_disconnected")
 
     async def _on_market_data(self, msg: Msg) -> None:
         """Collect everything that is already here, then handle it, so that a quote is only used

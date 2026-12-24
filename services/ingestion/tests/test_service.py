@@ -121,6 +121,8 @@ async def test_the_status_schedule_absorbs_publish_time_and_skips_missed_ticks()
     clock = asyncio.get_running_loop().time
 
     class SlowPublisher:
+        status_changed = asyncio.Event()
+
         async def publish_status(self):
             starts.append(clock())
             await asyncio.sleep(1.2 if len(starts) == 2 else 0.3)
@@ -131,3 +133,19 @@ async def test_the_status_schedule_absorbs_publish_time_and_skips_missed_ticks()
 
     gaps = [later - earlier for earlier, later in itertools.pairwise(starts)]
     assert gaps == pytest.approx([1.0, 1.2, 1.0], abs=0.1)
+
+
+async def test_a_short_disconnect_is_reported_although_it_falls_between_two_ticks(nc, monkeypatch):
+    monkeypatch.setattr(service, "_STATUS_INTERVAL_S", 60)
+
+    async def reconnect(sink):
+        for change in (lambda: sink.on_connected(raw_trades=True), sink.on_disconnected):
+            change()
+            await asyncio.sleep(0.02)
+        sink.on_connected(raw_trades=True)
+        await asyncio.sleep(0.02)
+
+    await asyncio.wait_for(service.run(SETTINGS, FakeFeed(reconnect, ends=True)), timeout=2)
+
+    states = [pb.FeedStatus.FromString(payload).connected for _, payload in nc.sent]
+    assert states[-3:] == [True, False, True]

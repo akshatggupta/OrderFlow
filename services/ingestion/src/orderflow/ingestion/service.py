@@ -30,10 +30,19 @@ async def main() -> None:
 
 
 async def _publish_status(publisher: NatsPublisher) -> None:
-    """Publish on a fixed schedule, so the time spent publishing does not add up as drift."""
+    """Publish on a fixed schedule, and at once when the exchange connects or disconnects.
+
+    A short disconnect would otherwise fall between two ticks, and no consumer would know of it.
+    """
     clock = asyncio.get_running_loop().time
     due = clock()
     while True:
+        publisher.status_changed.clear()
         await publisher.publish_status()
         due = max(due + _STATUS_INTERVAL_S, clock())  # after a stall, do not send a burst
-        await asyncio.sleep(due - clock())
+        try:
+            async with asyncio.timeout_at(due):
+                await publisher.status_changed.wait()
+        except TimeoutError:
+            continue
+        due = clock()

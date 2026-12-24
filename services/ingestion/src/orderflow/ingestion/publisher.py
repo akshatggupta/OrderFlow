@@ -90,6 +90,7 @@ class NatsPublisher(Sink):
         self._connected = False
         self._raw_trades = False
         self._last_msg_ns = 0
+        self.status_changed = asyncio.Event()
 
     async def on_quote(self, quote: pb.Quote) -> None:
         await self._publish(quote, self._quotes)
@@ -103,9 +104,11 @@ class NatsPublisher(Sink):
     def on_connected(self, raw_trades: bool) -> None:
         self._connected = True
         self._raw_trades = raw_trades
+        self.status_changed.set()
 
     def on_disconnected(self) -> None:
         self._connected = False
+        self.status_changed.set()
 
     async def publish_status(self) -> None:
         """Publish the feed's health, whether or not the exchange is connected."""
