@@ -1,0 +1,36 @@
+/*
+ * Two ideas run through the whole site.
+ * Ticks: every mark is a short stroke. Flat is quiet, "/" is a buy, "\" is a sell.
+ * Distance is time: the story is drawn to scale in milliseconds.
+ * Paper is outside the system, the blue field is inside it. Yellow only ever means "do not trust this price".
+ */
+@font-face {
+  font-family: Archivo;
+  src: url("/fonts/archivo.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
+:root {
+  --paper: #eef0ec;
+  --ink: #111411;
+  --ink-soft: #565d56;
+  --rule: #c6cbc2;
+  --field: #0a32b4;
+  --on-field: #f3f5f1;
+  --on-field-soft: #b3c2ff;
+  --field-rule: #3f60cf;
+  --buy: #0a32b4;
+  --sell: #a92b05;
+  --sell-bright: #ff4a1c;
+  --warn: #ffd21a;
+
+  --gutter: clamp(16px, 3.4vw, 64px);
+  --bar: 52px;
+
+  --wide: 125%;
+  --narrow: 88%;
+
+  --ease: cubic-bezier(0.2, 0.7, 0.1, 1);
+}

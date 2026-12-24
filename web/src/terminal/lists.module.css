@@ -1,0 +1,91 @@
+.table {
+  font-size: 14.5px;
+  margin-bottom: 14px;
+}
+
+.table th,
+.table td {
+  padding: 3px 0 3px 12px;
+  text-align: right;
+  white-space: nowrap;
+  font-weight: 400;
+}
+
+.table thead th {
+  color: var(--ink-soft);
+  font-size: 13.5px;
+}
+
+.table th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.table tbody th {
+  font-weight: 650;
+}
+
+.table tbody tr + tr > * {
+  border-top: 1px solid color-mix(in srgb, var(--rule) 60%, transparent);
+}
+
+.table small,
+.list small {
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.table [data-sign] {
+  font-weight: 600;
+}
+
+.table [data-sign="gain"] {
+  color: var(--buy);
+}
+
+.table [data-sign="loss"] {
+  color: var(--sell);
+}
+
+.list li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 3px 6px 3px 0;
+  font-size: 14.5px;
+  line-height: 1.35;
+}
+
+.list .alert {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.list li + li {
+  border-top: 1px solid color-mix(in srgb, var(--rule) 60%, transparent);
+}
+
+.list strong {
+  font-weight: 650;
+}
+
+.list time {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+@media (max-width: 599px) {
+  .table {
+    font-size: 13px;
+  }
+
+  .table th,
+  .table td {
+    padding-left: 6px;
+  }
+
+  .table small {
+    display: block;
+  }
+}

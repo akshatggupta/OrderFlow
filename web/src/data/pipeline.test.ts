@@ -1,0 +1,29 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { PipelineMeter } from "./pipeline.ts";
+
+test("rate and percentiles over the window", () => {
+  const meter = new PipelineMeter();
+  for (let i = 1; i <= 100; i++) meter.record(i);
+  assert.deepEqual(meter.tick(), { messagesPerSecond: 100, latencyP50Ms: 50, latencyP99Ms: 99 });
+  assert.equal(meter.tick().messagesPerSecond, 50);
+});
+
+test("everything falls back to nothing when messages stop", () => {
+  const meter = new PipelineMeter();
+  for (let i = 0; i < 100; i++) meter.record(1);
+  for (let i = 0; i < 5; i++) meter.tick();
+  assert.deepEqual(meter.tick(), { messagesPerSecond: 0, latencyP50Ms: null, latencyP99Ms: null });
+});
+
+test("latencies from a wrong clock are dropped, but the messages still count", () => {
+  const meter = new PipelineMeter();
+  for (let i = 0; i < 50; i++) meter.record(i % 2 ? -500 : 3_600_000);
+  assert.deepEqual(meter.tick(), { messagesPerSecond: 50, latencyP50Ms: null, latencyP99Ms: null });
+});
+
+test("rounding just below zero counts as zero", () => {
+  const meter = new PipelineMeter();
+  for (let i = 0; i < 50; i++) meter.record(-0.4);
+  assert.equal(meter.tick().latencyP50Ms, 0);
+});

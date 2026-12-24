@@ -1,0 +1,84 @@
+.timeframes {
+  display: flex;
+}
+
+.timeframes label {
+  padding: 5px 12px;
+  color: var(--ink-soft);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.timeframes label:hover {
+  color: var(--ink);
+}
+
+.timeframes label[data-chosen] {
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 600;
+}
+
+.timeframes label:has(:focus-visible) {
+  outline: 3px solid var(--field);
+  outline-offset: 2px;
+}
+
+.error {
+  padding: 2px 8px;
+  background: var(--warn);
+  color: var(--ink);
+}
+
+.chart {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.box {
+  position: absolute;
+  inset: 0;
+}
+
+.zoom {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  display: flex;
+}
+
+.zoom button {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.zoom button + button {
+  margin-left: -1px;
+}
+
+.zoom button:hover {
+  border-color: var(--ink);
+}
+
+@media (pointer: coarse) {
+  .zoom button,
+  .timeframes label {
+    min-width: 44px;
+    min-height: 44px;
+    display: grid;
+    place-items: center;
+  }
+}
+
+@media (max-width: 599px) {
+  .note {
+    display: none;
+  }
+}

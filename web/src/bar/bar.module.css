@@ -1,0 +1,126 @@
+.bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2vw, 32px);
+  height: var(--bar);
+  padding: 0 var(--gutter);
+  transition:
+    background-color 200ms,
+    color 200ms;
+}
+
+.bar[data-ground="field"],
+.bar[data-ground="terminal"] {
+  background: var(--field);
+  color: var(--on-field);
+}
+
+.start {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  height: 100%;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 650;
+  font-size: 18px;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+
+.feed {
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.feed[data-state="live"]::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  background: currentColor;
+}
+
+.feed[data-state="stale"],
+.feed[data-state="offline"] {
+  padding: 3px 10px;
+  background: var(--warn);
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.open {
+  margin-left: auto;
+  padding: 9px 16px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color 200ms,
+    color 200ms;
+}
+
+.bar[data-ground="field"] .open {
+  background: var(--on-field);
+  color: var(--field);
+}
+
+.open:hover {
+  background: var(--sell-bright);
+  color: var(--ink);
+}
+
+.health {
+  display: flex;
+  gap: clamp(12px, 2vw, 32px);
+  margin-left: auto;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.health div {
+  display: flex;
+  gap: 8px;
+}
+
+.health dt {
+  color: var(--on-field-soft);
+}
+
+.health dd {
+  min-width: 3.4em;
+  font-weight: 600;
+}
+
+@media (max-width: 899px) {
+  .trades,
+  .health div:first-child {
+    display: none !important;
+  }
+}
+
+@media (max-width: 599px) {
+  .logo span {
+    display: none;
+  }
+
+  .health,
+  .feed {
+    font-size: 14px;
+  }
+
+  .health dd {
+    min-width: 0;
+  }
+}
