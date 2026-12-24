@@ -60,6 +60,7 @@ message FeedStatus {
   int64 sent_ns = 4;
   int64 run_id = 5;
   bool raw_trades = 6;  // false when trades arrive in 100 ms batches
+  bool test_exchange = 7;  // prices and trades are not from the real market
 }
 
 message Candle {

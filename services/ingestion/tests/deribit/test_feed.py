@@ -10,7 +10,8 @@ import pytest
 from prometheus_client import REGISTRY
 from websockets.exceptions import ConnectionClosedOK
 
-from orderflow.ingestion.deribit.feed import Backoff
+from orderflow.ingestion.config import DeribitSettings
+from orderflow.ingestion.deribit.feed import Backoff, DeribitFeed
 from orderflow.ingestion.deribit.limits import Limits
 from orderflow.ingestion.deribit.session import DeribitSession, RateLimited
 from orderflow.ingestion.publisher import NatsPublisher
@@ -389,3 +390,10 @@ async def test_secrets_never_reach_the_log(harness, credentials, refuse, caplog,
     assert credentials.client_secret not in caplog.text
     assert "TEXT" not in caplog.text  # how websockets logs a frame, often cut short
     assert "access_token" not in caplog.text
+
+
+@pytest.mark.parametrize(("host", "expected"), [("test", True), ("www", False)])
+def test_the_test_exchange_is_known_by_its_address(host, expected):
+    settings = DeribitSettings(f"wss://{host}.deribit.com/ws/api/v2", ("BTC-PERPETUAL",), None)
+
+    assert DeribitFeed(settings).test_exchange is expected

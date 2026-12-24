@@ -23,6 +23,10 @@ export type FeedState = "connecting" | "live" | "stale" | "offline";
 export interface Feed {
   state: FeedState;
   rawTrades: boolean;
+  /** The prices are from the exchange's test environment, not from the real market. */
+  testExchange: boolean;
+  /** When the prices were last live, in milliseconds. Null while they are, or if they never were. */
+  lastLive: number | null;
 }
 
 /** Fields are null until the first message with that value arrives. */

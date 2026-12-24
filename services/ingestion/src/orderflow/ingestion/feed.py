@@ -27,6 +27,7 @@ class Sink(Protocol):
 
 class Feed(Protocol):
     exchange: str
+    test_exchange: bool  # not the real market
 
     async def run(self, sink: Sink) -> None:
         """Deliver events until cancelled, reconnecting as needed."""

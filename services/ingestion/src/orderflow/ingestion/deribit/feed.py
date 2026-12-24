@@ -5,6 +5,7 @@ import logging
 import random
 from http import HTTPStatus
 from typing import NoReturn
+from urllib.parse import urlsplit
 
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidStatus, InvalidURI
@@ -22,6 +23,7 @@ logger = logging.getLogger(__name__)
 _websocket_logger = logging.getLogger(f"{__name__}.websocket")
 _websocket_logger.setLevel(logging.INFO)
 
+_TEST_HOST = "test.deribit.com"
 _MAX_FRAME_BYTES = 4 * 1024 * 1024
 
 
@@ -49,6 +51,7 @@ class DeribitFeed:
 
     def __init__(self, settings: DeribitSettings) -> None:
         self._url = settings.url
+        self.test_exchange = urlsplit(settings.url).hostname == _TEST_HOST
         self._symbols = settings.symbols
         self._credentials = settings.credentials
 

@@ -250,6 +250,13 @@ export declare type FeedStatus = Message<"orderflow.v1.FeedStatus"> & {
    * @generated from field: bool raw_trades = 6;
    */
   rawTrades: boolean;
+
+  /**
+   * prices and trades are not from the real market
+   *
+   * @generated from field: bool test_exchange = 7;
+   */
+  testExchange: boolean;
 };
 
 /**

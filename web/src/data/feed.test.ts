@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FeedMonitor, STALE_AFTER_MS } from "./feed.ts";
 
-const UP = { connected: true, rawTrades: true };
-const DOWN = { connected: false, rawTrades: true };
+const UP = { connected: true, rawTrades: true, testExchange: true };
+const DOWN = { ...UP, connected: false };
 
 function live(now = 0): FeedMonitor {
   const monitor = new FeedMonitor();
@@ -56,8 +56,24 @@ test("a clock that was set back does not hide a dead feed", () => {
   assert.equal(live(3_600_000).state(0), "stale");
 });
 
-test("rawTrades follows the last status", () => {
+test("rawTrades and testExchange follow the last status", () => {
   const monitor = live();
-  monitor.onStatus({ connected: true, rawTrades: false }, 0);
+  monitor.onStatus({ connected: true, rawTrades: false, testExchange: false }, 0);
   assert.equal(monitor.rawTrades, false);
+  assert.equal(monitor.testExchange, false);
+});
+
+test("lastLive is when the prices stopped, not when somebody noticed", () => {
+  const monitor = live(1_000);
+  assert.equal(monitor.lastLive(1_500), null);
+  assert.equal(monitor.lastLive(3_600_000), 1_000);
+  monitor.onStatus(DOWN, 3_700_000);
+  assert.equal(monitor.lastLive(3_700_000), 1_000);
+});
+
+test("lastLive is unknown when the feed was never live", () => {
+  const monitor = new FeedMonitor();
+  monitor.onConnected(0);
+  monitor.onStatus(DOWN, 500);
+  assert.equal(monitor.lastLive(10_000), null);
 });

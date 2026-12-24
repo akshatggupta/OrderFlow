@@ -38,6 +38,7 @@ class BurstFeed(Feed):
     """Sends MESSAGES quotes and trades as fast as it can, then ends."""
 
     exchange = "fake"
+    test_exchange = True
 
     async def run(self, sink: Sink) -> None:
         for number in range(MESSAGES):
@@ -52,6 +53,7 @@ class SteadyFeed(Feed):
     """Connects, then sends a quote every 10 ms until cancelled."""
 
     exchange = "fake"
+    test_exchange = True
 
     async def run(self, sink: Sink) -> None:
         sink.on_connected(raw_trades=True)

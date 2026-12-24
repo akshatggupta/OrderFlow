@@ -57,10 +57,15 @@ const candleFeeds = new Map<string, CandleFeed>();
 let pipelineNow: Pipeline = { messagesPerSecond: 0, latencyP50Ms: null, latencyP99Ms: null };
 let server: Server | null = null; // null while there is no connection
 
-export const feed = new Store<Feed>(frame, () => ({
-  state: monitor.state(Date.now()),
-  rawTrades: monitor.rawTrades,
-}));
+export const feed = new Store<Feed>(frame, () => {
+  const now = Date.now();
+  return {
+    state: monitor.state(now),
+    rawTrades: monitor.rawTrades,
+    testExchange: monitor.testExchange,
+    lastLive: monitor.lastLive(now),
+  };
+});
 export const pipeline = new Store(frame, () => pipelineNow);
 export const activity = new Store(frame, () => log.activity);
 const markets = perSymbol(() => {

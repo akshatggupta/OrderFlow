@@ -79,8 +79,9 @@ class NatsPublisher(Sink):
     A dropped message still uses up its sequence number, so consumers see the gap.
     """
 
-    def __init__(self, nc: Client, exchange: str) -> None:
+    def __init__(self, nc: Client, exchange: str, *, test_exchange: bool = False) -> None:
         self._nc = nc
+        self._test_exchange = test_exchange
         self._exchange = exchange
         self._status_subject = subjects.feed_status(exchange)
         self._run_id = time.time_ns()
@@ -119,6 +120,7 @@ class NatsPublisher(Sink):
             sent_ns=time.time_ns(),
             run_id=self._run_id,
             raw_trades=self._raw_trades,
+            test_exchange=self._test_exchange,
         )
         await self._send(self._status_subject, status.SerializeToString())
 

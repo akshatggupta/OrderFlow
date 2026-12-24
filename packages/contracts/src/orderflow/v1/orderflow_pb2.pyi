@@ -85,20 +85,22 @@ class Ticker(_message.Message):
     def __init__(self, meta: _Optional[_Union[Meta, _Mapping]] = ..., mark_price: _Optional[float] = ..., index_price: _Optional[float] = ..., open_interest: _Optional[float] = ..., current_funding: _Optional[float] = ..., volume_24h: _Optional[float] = ..., volume_24h_usd: _Optional[float] = ...) -> None: ...
 
 class FeedStatus(_message.Message):
-    __slots__ = ("exchange", "connected", "last_msg_ns", "sent_ns", "run_id", "raw_trades")
+    __slots__ = ("exchange", "connected", "last_msg_ns", "sent_ns", "run_id", "raw_trades", "test_exchange")
     EXCHANGE_FIELD_NUMBER: _ClassVar[int]
     CONNECTED_FIELD_NUMBER: _ClassVar[int]
     LAST_MSG_NS_FIELD_NUMBER: _ClassVar[int]
     SENT_NS_FIELD_NUMBER: _ClassVar[int]
     RUN_ID_FIELD_NUMBER: _ClassVar[int]
     RAW_TRADES_FIELD_NUMBER: _ClassVar[int]
+    TEST_EXCHANGE_FIELD_NUMBER: _ClassVar[int]
     exchange: str
     connected: bool
     last_msg_ns: int
     sent_ns: int
     run_id: int
     raw_trades: bool
-    def __init__(self, exchange: _Optional[str] = ..., connected: _Optional[bool] = ..., last_msg_ns: _Optional[int] = ..., sent_ns: _Optional[int] = ..., run_id: _Optional[int] = ..., raw_trades: _Optional[bool] = ...) -> None: ...
+    test_exchange: bool
+    def __init__(self, exchange: _Optional[str] = ..., connected: _Optional[bool] = ..., last_msg_ns: _Optional[int] = ..., sent_ns: _Optional[int] = ..., run_id: _Optional[int] = ..., raw_trades: _Optional[bool] = ..., test_exchange: _Optional[bool] = ...) -> None: ...
 
 class Candle(_message.Message):
     __slots__ = ("exchange", "symbol", "interval", "open_time_us", "open", "high", "low", "close", "volume", "trades", "closed")

@@ -17,7 +17,7 @@ async def run(settings: IngestionSettings, feed: Feed | None = None) -> None:
     feed = feed or DeribitFeed(settings.deribit)
     start_metrics(settings.metrics)
     async with nats_connection(settings.nats, "ingestion") as nc:
-        publisher = NatsPublisher(nc, feed.exchange)
+        publisher = NatsPublisher(nc, feed.exchange, test_exchange=feed.test_exchange)
         async with asyncio.TaskGroup() as tasks:
             status = tasks.create_task(_publish_status(publisher))
             await feed.run(publisher)

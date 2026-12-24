@@ -39,6 +39,7 @@ class FakeFeed:
     """Runs `script`, then waits like a real feed unless told to end."""
 
     exchange = "fake"
+    test_exchange = True
 
     def __init__(self, script=None, ends=False):
         self.script = script
@@ -80,7 +81,9 @@ async def test_status_is_published_while_the_exchange_is_disconnected(nc):
 
     assert 3 <= len(nc.sent) <= 6
     assert {subject for subject, _ in nc.sent} == {"status.feed.fake"}
-    assert not any(pb.FeedStatus.FromString(payload).connected for _, payload in nc.sent)
+    statuses = [pb.FeedStatus.FromString(payload) for _, payload in nc.sent]
+    assert not any(status.connected for status in statuses)
+    assert all(status.test_exchange for status in statuses)
     assert feed.cancelled
     assert nc.drained
 
