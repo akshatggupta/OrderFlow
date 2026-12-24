@@ -19,6 +19,7 @@ export interface Server {
   request(subject: string, payload: Uint8Array): Promise<Uint8Array>;
   /** The newest stored message on a market data subject, or null. */
   last(subject: string): Promise<Uint8Array | null>;
+  roundTripMs(): Promise<number>;
 }
 
 interface Config {
@@ -60,6 +61,7 @@ async function serve(nc: NatsConnection, handlers: Handlers): Promise<void> {
       (await nc.request(subject, payload, { timeout: REQUEST_TIMEOUT_MS })).data,
     last: async (subject) =>
       (await jsm.direct.getMessage(MARKET_DATA_STREAM, { last_by_subj: subject }))?.data ?? null,
+    roundTripMs: () => nc.rtt(),
   };
 
   for (const [subject, handle] of Object.entries(handlers.routes)) {

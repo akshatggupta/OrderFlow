@@ -6,6 +6,8 @@ const MAX_SAMPLES_PER_SECOND = 1_000;
 // The two times come from different clocks. A little below zero is rounding, more is a wrong clock.
 const MIN_LATENCY_MS = -2;
 const MAX_LATENCY_MS = 10_000;
+// Being this much slower than a round trip to NATS and back also means a wrong clock.
+const MAX_ABOVE_ROUND_TRIP_MS = 20;
 
 interface Second {
   messages: number;
@@ -16,6 +18,12 @@ interface Second {
 export class PipelineMeter {
   #current: Second = { messages: 0, latencies: [] };
   #window: Second[] = [];
+  #roundTripMs = Number.POSITIVE_INFINITY;
+
+  /** Measured with the browser's clock alone, so it is right even if the two clocks differ. */
+  onRoundTrip(milliseconds: number): void {
+    this.#roundTripMs = milliseconds;
+  }
 
   record(latencyMs: number): void {
     const { latencies } = this.#current;
@@ -31,10 +39,12 @@ export class PipelineMeter {
     this.#current = { messages: 0, latencies: [] };
     const messages = this.#window.reduce((sum, second) => sum + second.messages, 0);
     const latencies = this.#window.flatMap((second) => second.latencies).sort((a, b) => a - b);
+    const p50 = percentile(latencies, 0.5);
+    const trusted = p50 !== null && p50 <= this.#roundTripMs + MAX_ABOVE_ROUND_TRIP_MS;
     return {
       messagesPerSecond: messages / this.#window.length,
-      latencyP50Ms: percentile(latencies, 0.5),
-      latencyP99Ms: percentile(latencies, 0.99),
+      latencyP50Ms: trusted ? p50 : null,
+      latencyP99Ms: trusted ? percentile(latencies, 0.99) : null,
     };
   }
 }

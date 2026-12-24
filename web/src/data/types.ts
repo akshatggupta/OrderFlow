@@ -102,7 +102,8 @@ export interface Activity {
   positions: Position[];
 }
 
-/** Measured in this browser over the last few seconds. Null until there is enough data. */
+/** Measured in this browser over the last few seconds. Null until there is enough data, and
+ * while the clocks of this computer and of the server differ too much to tell. */
 export interface Pipeline {
   messagesPerSecond: number;
   /** From ingestion receiving a message to this page receiving it. Needs both on one machine. */

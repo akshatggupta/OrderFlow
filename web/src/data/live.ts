@@ -100,7 +100,16 @@ export function start(): void {
   setInterval(() => {
     pipelineNow = meter.tick();
     pipeline.changed();
+    void measureRoundTrip();
   }, 1_000);
+}
+
+async function measureRoundTrip(): Promise<void> {
+  try {
+    if (server) meter.onRoundTrip(await server.roundTripMs());
+  } catch {
+    // The connection was lost. The next second tries again.
+  }
 }
 
 const routes: Record<string, Handler> = {
