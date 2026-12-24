@@ -6,6 +6,7 @@ from contextlib import aclosing
 import pytest
 from nats.aio.client import Client
 from nats.js import JetStreamContext
+from nats.js.errors import NotFoundError
 
 from orderflow.common import subjects
 from orderflow.common.consumer import read_batches
@@ -62,3 +63,12 @@ async def test_one_message_arrives_without_waiting_for_a_full_batch(js: JetStrea
     await reading
 
     assert asyncio.get_running_loop().time() - started < 0.8
+
+
+async def test_a_deleted_position_stops_the_reader(js: JetStreamContext) -> None:
+    reading = asyncio.create_task(_read(js, 1, durable="test-deleted"))
+    await asyncio.sleep(0.7)
+    await js.delete_consumer("ALERTS", "test-deleted")
+
+    with pytest.raises(NotFoundError):
+        await reading
