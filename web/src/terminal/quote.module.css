@@ -1,0 +1,94 @@
+.quote {
+  grid-area: quote;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 12px 48px;
+  align-items: center;
+  padding: 14px 0;
+}
+
+.quote dt {
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.quote dd {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.book {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.level {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 14px;
+  align-items: baseline;
+  padding-bottom: 10px;
+  font-size: clamp(16px, 1.45vw, 22px);
+}
+
+.level[data-side="buy"] dd:not(.size) {
+  color: var(--buy);
+}
+
+.level[data-side="sell"] dd:not(.size) {
+  color: var(--sell);
+}
+
+.level .size {
+  grid-column: 1 / -1;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+/* The two bars grow away from the spread, so the heavier side is plain to see. */
+.level::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 5px;
+  background: var(--sell-bright);
+  transform: scaleX(var(--share));
+  transform-origin: left;
+}
+
+.level[data-side="buy"] {
+  text-align: right;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.level[data-side="buy"]::after {
+  background: var(--buy);
+  transform-origin: right;
+}
+
+.spread {
+  padding: 0 clamp(14px, 2vw, 32px);
+  text-align: center;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+@media (max-width: 899px) {
+  .quote {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 599px) {
+  .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

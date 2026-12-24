@@ -1,0 +1,38 @@
+.warning {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 20px;
+  width: 100%;
+  padding: 12px 16px 12px 60px;
+  background: var(--warn);
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.35;
+}
+
+.warning strong {
+  font-size: clamp(20px, 2vw, 28px);
+  font-stretch: var(--wide);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* A broken row of ticks: the feed is not moving. */
+.warning::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 44px;
+  background: repeating-linear-gradient(-54deg, var(--ink) 0 6px, transparent 6px 16px);
+}
+
+.warning[data-state="connecting"] {
+  padding-left: 0;
+  background: none;
+}
+
+.warning[data-state="connecting"]::before {
+  content: none;
+}

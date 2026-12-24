@@ -2,64 +2,96 @@ version: '3'
 
 dotenv: ['.env']
 
+vars:
+  CONTRACTS: packages/contracts
+
 tasks:
   default:
     desc: Show available tasks
-    cmds:
-      - task --list
+    cmd: task --list
 
+  up:
+    desc: Build and start everything, then open http://localhost:5173
+    cmd: docker compose up -d --build --wait
 
-  start:
-    desc: "Start NATS + FIX client + NATS publisher (full pipeline)"
-    cmds:
-      - task: infra
-      - task: service
+  monitoring:
+    desc: Start Prometheus and Grafana, then open http://localhost:3000
+    cmd: docker compose --profile monitoring up -d --wait prometheus grafana
+
+  web:
+    desc: Run the website on this machine and reload it on every change
+    deps: [web:install]
+    dir: web
+    cmd: npm run dev
+
+  web:install:
+    internal: true
+    dir: web
+    cmd: npm ci --no-audit --no-fund
+    status:
+      - test node_modules/.package-lock.json -nt package-lock.json
 
   infra:
-    desc: "Start NATS via docker-compose"
-    cmds:
-      - docker-compose up -d
-      - echo "Waiting for NATS to be healthy..."
-      - sleep 3
+    desc: Start NATS and wait until it is healthy
+    cmd: docker compose up -d --wait nats
 
-  service:
-    desc: "Run FIX → NATS pipeline"
-    silent: true
-    cmds:
-      - python3 -m orderflow.cli.main service --config src/orderflow/cli/config/initiator.cfg
+  setup:
+    desc: Create or update the JetStream streams
+    cmd: uv run orderflow setup
 
-  status:
-    desc: "Check NATS JetStream status"
-    cmds:
-      - python3 -m orderflow.cli.main status
+  run:
+    desc: "Run one service on this machine, for example: task run -- ingestion"
+    cmd: uv run orderflow run {{.CLI_ARGS}}
+
+  probe:
+    desc: "Measure latency inside the Compose network, for example: task probe -- --count 1000"
+    cmd: docker compose exec ingestion orderflow probe {{.CLI_ARGS}}
 
   stop:
-    desc: "Stop NATS docker-compose services"
-    cmds:
-      - docker-compose down
-
-
-  logs:
-    desc: "Tail NATS server logs"
-    cmds:
-      - docker-compose logs -f nats
-
-  clean:
-    desc: "Clean logs and store files"
-    cmds:
-      - rm -rf src/orderflow/cli/log/ src/orderflow/cli/store/
-      - echo "Cleaned log and store directories"
-
-  install:
-    desc: "Install all dependencies"
-    cmds:
-      - pip install nats-py protobuf grpcio-tools click
+    desc: Stop all containers and keep the stored data
+    cmd: docker compose --profile monitoring down
 
   proto:
-    desc: "Recompile protobuf schema"
+    desc: Regenerate the Python and TypeScript code from the .proto file
+    deps: [web:install]
+    cmd: >-
+      uv run python -m grpc_tools.protoc -I {{.CONTRACTS}}/proto
+      --python_out={{.CONTRACTS}}/src --pyi_out={{.CONTRACTS}}/src
+      --plugin=web/node_modules/.bin/protoc-gen-es
+      --es_out=web/src/gen --es_opt=target=js+dts
+      {{.CONTRACTS}}/proto/orderflow/v1/orderflow.proto
+
+  lint:
+    desc: Check code style, formatting and types
     cmds:
-      - python3 -m grpc_tools.protoc
-          -I src/orderflow/cli/proto
-          --python_out=src/orderflow/cli/proto
-          src/orderflow/cli/proto/fix_data.proto
-      - echo "Protobuf compiled"
+      - task: lint:python
+      - task: lint:web
+
+  lint:python:
+    cmds:
+      - uv run ruff check .
+      - uv run ruff format --check .
+
+  lint:web:
+    deps: [web:install]
+    dir: web
+    cmd: npm run lint
+
+  test:
+    desc: Run the unit tests
+    cmds:
+      - task: test:python
+      - task: test:web
+
+  test:python:
+    desc: "Run the Python unit tests, for example: task test:python -- services/candles"
+    cmd: uv run pytest -m "not integration" {{.CLI_ARGS}}
+
+  test:web:
+    deps: [web:install]
+    dir: web
+    cmd: npm test
+
+  test:integration:
+    desc: Run the integration tests against a real NATS and database in Docker
+    cmd: uv run pytest -m integration {{.CLI_ARGS}}

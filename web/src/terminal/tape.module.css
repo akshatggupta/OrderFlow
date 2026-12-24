@@ -1,0 +1,51 @@
+.tape li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1fr) 96px;
+  gap: 8px;
+  align-items: center;
+  height: 24px;
+  padding-right: 6px;
+  font-size: 14.5px;
+}
+
+/* How large the trade is, next to the largest one in the list. */
+.tape li::before {
+  content: "";
+  position: absolute;
+  inset: 2px 0;
+  z-index: -1;
+  background: var(--buy);
+  opacity: 0.13;
+  transform: scaleX(var(--share));
+  transform-origin: left;
+}
+
+.tape li[data-side="sell"]::before {
+  background: var(--sell-bright);
+  opacity: 0.17;
+}
+
+.tape {
+  position: relative;
+  z-index: 0;
+}
+
+.price {
+  color: var(--buy);
+  font-weight: 600;
+}
+
+.tape li[data-side="sell"] .price {
+  color: var(--sell);
+}
+
+.amount {
+  text-align: right;
+}
+
+.tape time {
+  color: var(--ink-soft);
+  font-size: 13px;
+  text-align: right;
+}

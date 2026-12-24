@@ -1,31 +1,312 @@
-version: '3.9'
+name: orderflow
+
+# Every container. The memory limits keep one faulty service from taking the whole machine.
+x-container: &container
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+# Every Python service that keeps running. Healthy means that it is connected to NATS.
+x-service: &service
+  <<: *container
+  mem_limit: 192m
+  healthcheck:
+    test:
+      - CMD
+      - python
+      - -c
+      - |
+        from urllib.request import urlopen
+        metrics = urlopen("http://127.0.0.1:9100/metrics", timeout=2).read()
+        raise SystemExit(b"orderflow_nats_connected 1.0" not in metrics)
+    interval: 30s
+    timeout: 5s
+    retries: 3
+    start_period: 30s
+    start_interval: 2s
+
+x-nats-client: &nats-client
+  NATS_URL: nats://nats:4222
+  NATS_SVC_PASSWORD: ${NATS_SVC_PASSWORD}
+
+x-database-client: &database-client
+  DATABASE_URL: postgresql://orderflow:${POSTGRES_PASSWORD}@timescaledb:5432/orderflow
+
+x-after-setup: &after-setup
+  setup:
+    condition: service_completed_successfully
+
+x-after-migrate: &after-migrate
+  setup:
+    condition: service_completed_successfully
+  migrate:
+    condition: service_completed_successfully
+
+x-ingestion-image: &ingestion-image
+  image: orderflow-ingestion
+  build:
+    context: .
+    args:
+      SERVICE: ingestion
+
+x-recorder-image: &recorder-image
+  image: orderflow-recorder
+  build:
+    context: .
+    args:
+      SERVICE: recorder
 
 services:
-    nats:
-        image: nats:2.12-alpine
-        container_name: nats-server
-        command: ["nats-server", "-js", "-m", "8222"]
-        ports:
-            - "4222:4222"
-            - "8222:8222"
-            - "6222:6222"
-        networks:
-            - orderflow-network
-        volumes:
-            - nats-data:/data
-        healthcheck:
-            test: ["CMD", "wget", "--spider", "-q", "http://localhost:8222/healthz"]
-            interval: 10s
-            timeout: 5s
-            retries: 3
-            start_period: 10s 
+  nats:
+    <<: *container
+    image: nats:2.15-alpine
+    command: ["-c", "/etc/nats/nats.conf"]
+    mem_limit: 512m
+    environment:
+      # NATS parses these values as config text. The inner quotes keep a password such as 123 a string.
+      NATS_SVC_PASSWORD: '"${NATS_SVC_PASSWORD:?set it in .env, see .env.example}"'
+      NATS_WEB_PASSWORD: '"${NATS_WEB_PASSWORD:?set it in .env, see .env.example}"'
+      # The pages that may connect from a browser: ours, under both names of this machine.
+      NATS_WEB_ORIGINS: '["http://localhost:${WEB_PORT:-5173}", "http://127.0.0.1:${WEB_PORT:-5173}"]'
+      GOMEMLIMIT: 400MiB
+    ports:
+      - "127.0.0.1:${NATS_PORT:-4222}:4222"
+      - "127.0.0.1:${NATS_WEBSOCKET_PORT:-8080}:8080"
+    volumes:
+      - ./infra/nats/nats.conf:/etc/nats/nats.conf:ro
+      - nats-data:/data
+    healthcheck:
+      # Only the server itself: a volume from before the accounts holds streams that nobody can
+      # open any more, and the full check would report them as broken forever.
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8222/healthz?js-server-only=true"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+      start_interval: 500ms
 
+  timescaledb:
+    <<: *container
+    image: timescale/timescaledb:2.32.3-pg17
+    mem_limit: 768m
+    environment:
+      POSTGRES_USER: orderflow
+      POSTGRES_DB: orderflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env, see .env.example}
+      PGDATA: /pgdata
+      # The image sizes Postgres to the whole machine unless told otherwise.
+      TS_TUNE_MEMORY: 512MB
+      TS_TUNE_NUM_CPUS: 2
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - timescale-data:/pgdata
+    healthcheck:
+      # Over TCP, because the first start runs a temporary server that only listens on a socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "orderflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+      start_interval: 500ms
 
-networks:
-    orderflow-network:
-        driver: bridge
+  # Creates or updates the JetStream streams, then exits.
+  setup:
+    <<: *ingestion-image
+    command: ["setup"]
+    environment: *nats-client
+    depends_on:
+      nats:
+        condition: service_healthy
+
+  # Creates or updates the database tables, then exits.
+  migrate:
+    <<: *recorder-image
+    command: ["migrate"]
+    environment: *database-client
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+
+  ingestion:
+    <<: [*service, *ingestion-image]
+    command: ["run", "ingestion"]
+    environment:
+      <<: *nats-client
+      DERIBIT_WS_URL: ${DERIBIT_WS_URL:-}
+      DERIBIT_CLIENT_ID: ${DERIBIT_CLIENT_ID:-}
+      DERIBIT_CLIENT_SECRET: ${DERIBIT_CLIENT_SECRET:-}
+      SYMBOLS: ${SYMBOLS:-}
+    ports:
+      - "127.0.0.1:${INGESTION_METRICS_PORT:-9100}:9100"
+    depends_on: *after-setup
+
+  recorder:
+    <<: [*service, *recorder-image]
+    command: ["run", "recorder"]
+    environment:
+      <<: [*nats-client, *database-client]
+    depends_on: *after-migrate
+
+  candles:
+    <<: *service
+    image: orderflow-candles
+    build:
+      context: .
+      args:
+        SERVICE: candles
+    command: ["run", "candles"]
+    environment:
+      <<: *nats-client
+    depends_on: *after-setup
+
+  history:
+    <<: *service
+    image: orderflow-history
+    build:
+      context: .
+      args:
+        SERVICE: history
+    command: ["run", "history"]
+    environment:
+      <<: [*nats-client, *database-client]
+    depends_on: *after-migrate
+
+  alerts:
+    <<: *service
+    image: orderflow-alerts
+    build:
+      context: .
+      args:
+        SERVICE: alerts
+    command: ["run", "alerts"]
+    environment:
+      <<: [*nats-client, *database-client]
+    depends_on: *after-migrate
+
+  notifier:
+    <<: *service
+    image: orderflow-notifier
+    build:
+      context: .
+      args:
+        SERVICE: notifier
+    command: ["run", "notifier"]
+    environment:
+      <<: *nats-client
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    depends_on: *after-setup
+
+  strategy:
+    <<: *service
+    image: orderflow-strategy
+    build:
+      context: .
+      args:
+        SERVICE: strategy
+    command: ["run", "strategy"]
+    environment:
+      <<: *nats-client
+      STRATEGY_AMOUNTS: ${STRATEGY_AMOUNTS:-}
+      STRATEGY_MAX_AGE_MS: ${STRATEGY_MAX_AGE_MS:-}
+      STRATEGY_COOLDOWN_S: ${STRATEGY_COOLDOWN_S:-}
+    depends_on: *after-setup
+
+  paper:
+    <<: *service
+    image: orderflow-paper
+    build:
+      context: .
+      args:
+        SERVICE: paper
+    command: ["run", "paper"]
+    environment:
+      <<: [*nats-client, *database-client]
+      DERIBIT_API_URL: ${DERIBIT_API_URL:-}
+      PAPER_FILL_DELAY_MS: ${PAPER_FILL_DELAY_MS:-}
+      PAPER_MAX_POSITION_USD: ${PAPER_MAX_POSITION_USD:-}
+      PAPER_DAILY_LOSS_LIMIT_USD: ${PAPER_DAILY_LOSS_LIMIT_USD:-}
+    depends_on: *after-migrate
+
+  # The website. It gets the read-only password and nothing else.
+  web:
+    <<: *container
+    image: orderflow-web
+    build: web
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    cap_drop: [ALL]
+    mem_limit: 48m
+    environment:
+      NATS_WEBSOCKET_URL: ws://127.0.0.1:${NATS_WEBSOCKET_PORT:-8080}
+      NATS_WEB_PASSWORD: ${NATS_WEB_PASSWORD}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-5173}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8080/config.json"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+      start_interval: 500ms
+
+  # Optional: docker compose --profile monitoring up -d
+  prometheus:
+    <<: *container
+    image: prom/prometheus:v3.17.0
+    profiles: [monitoring]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=1GB
+      # By default any website may read it from the owner's browser. This matches no website.
+      - --web.cors.origin=none
+    mem_limit: 256m
+    environment:
+      GOMEMLIMIT: 200MiB
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./infra/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:9090/-/ready"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+
+  # Read-only and without a login. It keeps nothing: the dashboard comes from infra/grafana.
+  grafana:
+    <<: *container
+    image: grafana/grafana:13.4.0
+    profiles: [monitoring]
+    mem_limit: 448m
+    environment:
+      GOMEMLIMIT: 350MiB
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./infra/grafana/grafana.ini:/etc/grafana/grafana.ini:ro
+      - ./infra/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./infra/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./infra/grafana/dashboards:/etc/orderflow/dashboards:ro
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 60s
+      start_interval: 1s
 
 volumes:
-    nats-data:
-        driver: local
-
+  nats-data:
+  timescale-data:
+  prometheus-data:

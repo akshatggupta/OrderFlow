@@ -1,0 +1,63 @@
+.symbols {
+  grid-area: symbols;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: clamp(8px, 2vw, 28px);
+  border-bottom: 1px solid var(--rule);
+}
+
+.symbols label {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 16px;
+  padding: 14px 0 12px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.symbols label::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 5px;
+  background: var(--ink);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 450ms var(--ease);
+}
+
+.symbols label:hover,
+.symbols label[data-chosen] {
+  color: var(--ink);
+}
+
+.symbols label[data-chosen]::after {
+  transform: none;
+}
+
+.symbols label:has(:focus-visible) {
+  outline: 3px solid var(--field);
+  outline-offset: -3px;
+}
+
+.name {
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.price {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  font-size: clamp(17px, 2.7vw, 44px);
+  font-stretch: var(--wide);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.price > span {
+  font-size: 0.5em;
+}

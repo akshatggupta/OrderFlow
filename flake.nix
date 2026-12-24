@@ -1,5 +1,5 @@
 {
-  description = "Kumo dependency flake wohoooo";
+  description = "OrderFlow development shell";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-unstable";
@@ -7,40 +7,26 @@
 
   outputs = { self, nixpkgs }:
   let
-
     supportedSystems = [ "x86_64-linux" "aarch64-darwin" ];
     forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
-    nixpkgsFor = forAllSystems (system:
-      import nixpkgs { inherit system; }
-    );
-
   in
   {
     devShells = forAllSystems (system:
       let
-
-        pkgs = nixpkgsFor.${system};
-
+        pkgs = nixpkgs.legacyPackages.${system};
       in {
-
         default = pkgs.mkShell {
-
-          buildInputs = [
-            pkgs.python3
+          packages = [
+            pkgs.python312
             pkgs.uv
-            pkgs.black
-            pkgs.python313Packages.jedi-language-server
-            pkgs.python313Packages.debugpy
-            pkgs.ruff
+            pkgs.go-task
+            pkgs.nodejs_22
           ];
 
-          shellHook = ''
-          '';
-
+          # Use the Python above instead of downloading one.
+          UV_PYTHON_DOWNLOADS = "never";
         };
       }
-
     );
   };
-
 }

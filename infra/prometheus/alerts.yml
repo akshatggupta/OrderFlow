@@ -1,0 +1,40 @@
+# Shown at the top of the Grafana dashboard and on http://127.0.0.1:9090/alerts.
+groups:
+  - name: orderflow
+    rules:
+      # Quiet for a minute means down: the ticker of one busy symbol alone arrives several times
+      # a second. `or vector(0)` covers an ingestion service that is not there at all.
+      - alert: FeedDown
+        expr: (sum(rate(orderflow_ingestion_messages_total[1m])) or vector(0)) == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: No market data is being published
+
+      - alert: HighLatency
+        expr: >-
+          histogram_quantile(0.99,
+            sum by (le) (rate(orderflow_strategy_receive_to_handle_seconds_bucket[5m]))) > 0.003
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: p99 from receiving a message to the strategy is {{ $value | humanizeDuration }}, above 3 ms
+
+      - alert: RecorderBehind
+        expr: max(orderflow_recorder_behind_seconds) > 60
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: The recorder is {{ $value | humanizeDuration }} behind
+
+      # A service that is gone reports nothing, so the rules above cannot see it.
+      - alert: ServiceDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }} does not answer"

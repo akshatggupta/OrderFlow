@@ -1,0 +1,2 @@
+{"jsonrpc":"2.0","method":"subscription","params":{"channel":"quote.BTC-PERPETUAL","data":{"timestamp":1797929869631,"instrument_name":"BTC-PERPETUAL","best_ask_price":null,"best_bid_price":45550.5,"best_ask_amount":0.0,"best_bid_amount":1200.0}}}
+{"jsonrpc":"2.0","method":"subscription","params":{"channel":"quote.BTC-PERPETUAL","data":{"timestamp":1797929869632,"instrument_name":"BTC-PERPETUAL","best_ask_price":45551.0,"best_bid_price":null,"best_ask_amount":300.0,"best_bid_amount":0.0}}}

@@ -1,0 +1,158 @@
+// The contract between all OrderFlow services.
+//
+// Rules: only add fields, and never reuse a field number. A breaking change goes on a new
+// subject until every consumer has moved. See docs/ARCHITECTURE.md, section 5.
+syntax = "proto3";
+
+package orderflow.v1;
+
+enum Side {
+  SIDE_UNSPECIFIED = 0;
+  SIDE_BUY = 1;
+  SIDE_SELL = 2;
+}
+
+// Where a market data message came from and when it passed each step.
+message Meta {
+  string exchange = 1;
+  string symbol = 2;
+  int64 exchange_ts_ms = 3;  // when the exchange created the event
+  int64 recv_ts_ns = 4;      // when ingestion received it
+  int64 pub_ts_ns = 5;       // when ingestion published it
+  int64 run_id = 6;          // changes each time ingestion starts
+  uint64 seq = 7;            // +1 per message, per subject, per run
+}
+
+// Best bid and ask. A price of 0 means that side of the book is empty.
+message Quote {
+  Meta meta = 1;
+  double bid_px = 2;
+  double bid_sz = 3;
+  double ask_px = 4;
+  double ask_sz = 5;
+}
+
+message Trade {
+  Meta meta = 1;
+  string trade_id = 2;
+  double price = 3;
+  double amount = 4;  // USD for inverse contracts, base coin for linear ones
+  Side side = 5;
+  uint64 trade_seq = 6;   // the exchange's own number within the instrument
+  int64 match_ts_ns = 7;  // matching engine time, 0 when the exchange does not send it
+}
+
+message Ticker {
+  Meta meta = 1;
+  double mark_price = 2;
+  double index_price = 3;
+  double open_interest = 4;  // Deribit delays this by 8 hours: not a live signal
+  double current_funding = 5;
+  double volume_24h = 6;  // base currency
+  double volume_24h_usd = 7;
+}
+
+// Sent every second, whether or not the exchange is connected.
+message FeedStatus {
+  string exchange = 1;
+  bool connected = 2;
+  int64 last_msg_ns = 3;
+  int64 sent_ns = 4;
+  int64 run_id = 5;
+  bool raw_trades = 6;  // false when trades arrive in 100 ms batches
+  bool test_exchange = 7;  // prices and trades are not from the real market
+}
+
+message Candle {
+  string exchange = 1;
+  string symbol = 2;
+  string interval = 3;  // 1s, 1m, 5m, 1h
+  int64 open_time_us = 4;
+  double open = 5;
+  double high = 6;
+  double low = 7;
+  double close = 8;
+  double volume = 9;
+  uint32 trades = 10;
+  bool closed = 11;
+}
+
+message AlertTriggered {
+  string alert_id = 1;
+  int64 rule_id = 2;
+  string exchange = 3;
+  string symbol = 4;
+  double value = 5;
+  double threshold = 6;
+  int64 triggered_ns = 7;
+  string kind = 8;  // price_above, price_below, spread_above, pct_move
+}
+
+message Signal {
+  string signal_id = 1;
+  string strategy = 2;
+  string exchange = 3;
+  string symbol = 4;
+  Side side = 5;
+  double amount = 6;
+  double ref_price = 7;
+  int64 source_recv_ns = 8;  // recv_ts_ns of the message that caused it
+  int64 created_ns = 9;
+  int64 expires_ns = 10;
+}
+
+// One simulated fill. At most one per signal.
+message PaperFill {
+  string signal_id = 1;
+  string strategy = 2;
+  string exchange = 3;
+  string symbol = 4;
+  Side side = 5;
+  double amount = 6;  // same unit as Trade.amount
+  double price = 7;
+  double fee = 8;
+  double realized_pnl = 9;  // from the part that closed a position, before the fee
+  string currency = 10;     // of fee and realized_pnl: the coin for inverse contracts
+  int64 filled_ns = 11;
+}
+
+message PaperPosition {
+  string strategy = 1;
+  string exchange = 2;
+  string symbol = 3;
+  double amount = 4;  // negative when short
+  double avg_price = 5;
+  double realized_pnl = 6;  // since the start, after fees
+  double unrealized_pnl = 7;
+  double mark_price = 8;  // the price unrealized_pnl was computed with
+  string currency = 9;
+  int64 updated_ns = 10;
+}
+
+// Request on api.history.candles. The newest candles are returned, oldest first.
+message HistoryRequest {
+  string exchange = 1;
+  string symbol = 2;
+  string interval = 3;
+  int64 before_us = 4;  // only candles that open before this, 0 for no limit
+  uint32 limit = 5;     // 1 to 1000, 0 for 500
+}
+
+message HistoryReply {
+  repeated Candle candles = 1;
+  string error = 2;  // empty on success
+}
+
+// Request on api.history.activity: what the dashboard shows before the first live event.
+message ActivityRequest {
+  uint32 limit = 1;  // per list, 1 to 200, 0 for 50
+}
+
+// Newest first.
+message ActivityReply {
+  repeated AlertTriggered alerts = 1;
+  repeated Signal signals = 2;
+  repeated PaperFill fills = 3;
+  repeated PaperPosition positions = 4;
+  string error = 5;
+}

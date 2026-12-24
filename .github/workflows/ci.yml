@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The same commands as on a developer's machine, from taskfile.yml.
+  TASK: uvx --from go-task-bin==3.55.0 task
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: 0.13.13
+      - name: Install, and fail if uv.lock is out of date
+        run: uv sync --locked
+      - name: Lint
+        run: $TASK lint:python
+      - name: Unit tests
+        run: $TASK test:python
+      - name: Integration tests
+        run: $TASK test:integration
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: 0.13.13
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install, and fail if package-lock.json is out of date
+        run: npm ci
+        working-directory: web
+      - name: Types
+        run: $TASK lint:web
+      - name: Unit tests
+        run: $TASK test:web
+      - name: Generated protobuf code matches the .proto file
+        run: |
+          $TASK proto
+          git add --intent-to-add -- packages/contracts web/src/gen
+          git diff --exit-code -- packages/contracts web/src/gen
+      - name: The container serves the page and its settings
+        env:
+          NATS_SVC_PASSWORD: ci
+          NATS_WEB_PASSWORD: ci-web
+          POSTGRES_PASSWORD: ci
+        run: |
+          docker compose up --detach --build --wait web
+          curl --fail --silent http://127.0.0.1:5173/ | grep '<script type="module"'
+          curl --fail --silent http://127.0.0.1:5173/config.json | grep '"password":"ci-web"'
