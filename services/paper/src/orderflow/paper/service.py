@@ -13,6 +13,7 @@ from google.protobuf.message import DecodeError
 from nats.aio.client import Client
 from nats.aio.msg import Msg
 from nats.js import JetStreamContext
+from nats.js.api import Header
 from prometheus_client import Counter
 
 from orderflow.common import subjects
@@ -187,7 +188,7 @@ class Trader:
                 subjects.paper_fill(fill.strategy, fill.exchange, fill.symbol),
                 fill.SerializeToString(),
                 # NATS drops a second copy that follows within two minutes.
-                headers={"Nats-Msg-Id": fill.signal_id},
+                headers={Header.MSG_ID.value: fill.signal_id},
             )
         except (nats.errors.Error, TimeoutError) as error:
             log.warning("Fill %s is saved but not sent, will retry: %r", fill.signal_id, error)
