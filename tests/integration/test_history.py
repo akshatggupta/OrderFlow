@@ -200,8 +200,9 @@ async def test_the_browser_cannot_make_the_service_publish_elsewhere(
 ) -> None:
     """The service may publish prices and delete streams. The browser may not."""
     forged = pb.HistoryRequest().SerializeToString()
+    before = (await js.stream_info("MARKETDATA")).state.last_seq
     for reply in (subjects.quote("deribit", SYMBOL), "$JS.API.STREAM.PURGE.MARKETDATA", ""):
         await web.publish(subjects.HISTORY_CANDLES, forged, reply=reply)
     await _candles(web)  # answered after the three above
 
-    assert (await js.stream_info("MARKETDATA")).state.last_seq == 0
+    assert (await js.stream_info("MARKETDATA")).state.last_seq == before

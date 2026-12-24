@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
@@ -22,9 +21,6 @@ from orderflow.v1 import orderflow_pb2 as pb
 _QUEUE = "history"  # with several copies of this service, one of them answers
 # Below the 2 seconds after which the dashboard stops waiting.
 _TIME_LIMIT_S = 1.5
-# The browser picks the reply subject, but we publish with more rights than it has. Anything
-# other than an inbox could be used to forge prices or to control JetStream.
-_INBOX = re.compile(r"\A_INBOX(\.[^\s.*>]+)+\Z")
 
 _REQUESTS = Counter(
     "orderflow_history_requests_total",
@@ -70,7 +66,7 @@ async def main() -> None:
 async def _serve(nc: Client, pool: asyncpg.Pool, endpoint: Endpoint) -> None:
     subscription = await nc.subscribe(endpoint.subject, queue=_QUEUE)
     async for msg in subscription.messages:
-        if not _INBOX.match(msg.reply):
+        if not msg.reply:
             _REQUESTS.labels(endpoint.subject, "refused").inc()
             continue
         with _SECONDS.labels(endpoint.subject).time():

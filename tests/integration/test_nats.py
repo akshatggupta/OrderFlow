@@ -40,3 +40,33 @@ async def test_web_user_can_fetch_the_last_value(js: JetStreamContext, web: Clie
     reply = await web.request(f"$JS.API.DIRECT.GET.MARKETDATA.{SUBJECT}", timeout=5)
 
     assert reply.data == b"newest"
+
+
+@pytest.mark.parametrize(
+    "target", [subjects.quote("test", "ETH-PERPETUAL"), subjects.ALERTS_RELOAD, "_INBOX.service.1"]
+)
+async def test_web_user_cannot_have_nats_replay_a_price_to_us(
+    nc: Client, js: JetStreamContext, web: Client, target: str
+) -> None:
+    """NATS sends the answer of a direct get to any reply subject the asker names."""
+    await js.publish(SUBJECT, b"stored")
+    received = await nc.subscribe(target)
+    await nc.flush()
+
+    await web.publish(f"$JS.API.DIRECT.GET.MARKETDATA.{SUBJECT}", reply=target)
+    await web.flush()
+
+    with pytest.raises(TimeoutError):
+        await received.next_msg(timeout=1)
+
+
+async def test_web_user_cannot_read_replies_meant_for_a_service(nc: Client, web: Client) -> None:
+    seen = await web.subscribe(">")
+    await web.flush()
+
+    await nc.publish("_INBOX.service.1", b"private")
+    await nc.publish(subjects.ALERTS_RELOAD, b"private")
+    await nc.publish(SUBJECT, b"public")
+    await nc.flush()
+
+    assert (await seen.next_msg(timeout=5)).data == b"public"
