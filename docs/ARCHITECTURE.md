@@ -110,6 +110,10 @@ What this tells us:
 
 **Measured in phase 1** (22 December 2026, live Deribit feed, WSL2, inside the Compose network): p50 is about 0.75 ms. p99 is borderline: 2.4 to 2.7 ms in three runs and 10.3 ms in one.
 
+**Measured with every service running** (24 December 2026, Deribit test exchange, same machine, 700 to 1,000 messages per run): p50 is about 1.3 ms and p99 is 5.4, 5.9 and 7.1 ms in three runs. **The 3 ms target is missed on this machine.** Not yet known: how much comes from the machine, from the extra services, and from the test exchange's large trade batches.
+
+About the first measurement:
+
 - Most of the tail is this machine waking idle processes between messages. Keeping the CPUs awake cut p99 from 2.6-3.4 ms to 1.2-1.9 ms with the same code.
 - One small message through NATS, without any of our code, already has a p99 of 1.6 to 3.1 ms here.
 - Large trade batches are slowest, because the whole batch leaves together.
