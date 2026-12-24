@@ -1,6 +1,6 @@
 # OrderFlow architecture
 
-**Status:** proposal, nothing here is built yet · **Written:** 22 December 2026
+**Status:** all services are built. The 24-hour run is still to be done. · **Written:** 22 December 2026 · **Updated:** 24 December 2026
 
 OrderFlow takes live market data from Deribit, publishes it once to NATS, and lets independent services use it: a recorder, candles, alerts, strategies, paper trading and a web dashboard. The main design goal is low latency.
 
@@ -29,6 +29,24 @@ Every claim below was rechecked against the repository, Deribit's documentation,
 **Checked and correct as written:** the latency table's conclusions, a stream capturing plain core publishes, the direct-get permission subject, `nats-py` stopping after 60 reconnect attempts, both P&L formulas, the hypertable primary keys, and the package versions in section 8 (three small differences are in R8).
 
 **Not checked:** the latency figures in section 3 were not re-run. They are the author's measurements.
+
+## 0.1 What differs from the original design
+
+The text below is the design. Where the finished services differ, this table is right.
+
+| Topic | As built |
+|---|---|
+| Order of work | On 22 December the owner asked for all services at once, instead of one phase at a time. |
+| Raw trades | On the test exchange, `public/subscribe` accepts `raw` channels after `public/auth`, and the token lasts one year. Not yet checked on production. |
+| Browser access to NATS | The browser has its own NATS account and sees only what is exported to it (section 9). Permissions inside one shared account were not enough: a page could have NATS send stored prices to our own subjects. |
+| Closed candles | Sent with a JetStream ack and a message id, because each one is sent only once. |
+| When a candle closes | The time JetStream stored a trade decides whether it is late. That time is saved with the trade, so reading again after a restart gives the same candles. |
+| Candles after a restart | Trades are read again from the start of the previous hour, so a stop across a full hour loses nothing. |
+| Silence | Flat candles stop after an hour without a trade in a symbol. The chart then has a gap, because flat candles would claim that the price stood still. |
+| Old alerts | The notifier does not send alerts older than 24 hours. |
+| Daily loss limit | Counts realized losses after fees, over all symbols, per UTC day. Unrealized losses do not count. |
+| Contract details | Paper trading asks Deribit's `public/get_instrument` once per symbol, ever, and keeps the answer in the `instruments` table. |
+| Database scripts | In `packages/database`, next to the code that applies them. They are the current schema; section 7 shows the first draft. |
 
 ## 1. Read this first: Deribit is retiring FIX
 
@@ -169,7 +187,7 @@ Example: `marketdata.quote.deribit.BTC-PERPETUAL`. The exchange is in the name s
 | `CANDLES` | `candles.closed.>` | 7 days | |
 | `ALERTS` | `alerts.triggered.>` | 7 days | |
 | `SIGNALS` | `signals.>` | 7 days | |
-| `PAPER` | `paper.>` | 30 days | |
+| `PAPER` | `paper.>` | 30 days, max 1 GB | |
 
 Limits matter: the current stream has none and would grow until the disk is full.
 
@@ -666,38 +684,18 @@ Versions are the latest releases on 22 December 2026. "Tested" means I ran it wi
 
 ### NATS
 
-WebSocket support needs a config file, `infra/nats.conf`:
+The settings are in [`infra/nats/nats.conf`](../infra/nats/nats.conf). There are two accounts:
 
-```
-listen: "0.0.0.0:4222"
-http: "0.0.0.0:8222"
+| Account | User | Can do |
+|---|---|---|
+| `SERVICES` | `svc` | Everything. JetStream belongs to this account. |
+| `WEB` | `web` | Read market data, candles, alerts, signals, paper results and feed status. Ask for the last stored price and for history. Nothing else. |
 
-jetstream { store_dir: "/data" }
-
-websocket {
-  listen: "0.0.0.0:8080"
-  no_tls: true                                  # local development only
-  allowed_origins: ["http://localhost:5173"]
-}
-
-authorization {
-  users: [
-    { user: svc, password: $NATS_SVC_PASSWORD }
-    {
-      user: web, password: $NATS_WEB_PASSWORD
-      permissions: {
-        publish: { allow: ["$JS.API.DIRECT.GET.MARKETDATA.>", "api.history.>"] }
-        subscribe: { allow: ["marketdata.>", "candles.>", "alerts.triggered.>",
-                             "signals.>", "paper.>", "status.>", "_INBOX.>"] }
-      }
-    }
-  ]
-}
-```
+Browsers connect over WebSocket, and only from the dashboard's own address.
 
 Setting `store_dir` also fixes a current bug: Docker mounts `/data`, but NATS stores its data in `/tmp` by default.
 
-> **[R5] Review.** The `web` permissions are right for the corrected dashboard call in section 6.8. No change to this file is needed for R5.
+> **[R5] Review.** The `web` permissions are right for the corrected dashboard call in section 6.8.
 
 ### Ports, open to this machine only
 
@@ -705,7 +703,6 @@ Setting `store_dir` also fixes a current bug: Docker mounts `/data`, but NATS st
 |---|---|
 | 4222 | NATS for services |
 | 8080 | NATS WebSocket for the dashboard |
-| 8222 | NATS monitoring |
 | 5432 | TimescaleDB |
 | 5173 | Dashboard in development |
 | 9090, 3000 | Prometheus, Grafana |
@@ -731,23 +728,25 @@ OrderFlow/                       uv workspace, one lockfile
 ├── packages/                    shared libraries
 │   ├── contracts/               orderflow.v1: .proto file and generated code
 │   ├── common/                  orderflow.common: settings, subjects, streams, NATS, metrics, runtime
+│   ├── database/                orderflow.database: connection, SQL migrations
 │   └── cli/                     orderflow.cli: the `orderflow` command
 ├── services/                    one folder per microservice
-│   └── ingestion/               orderflow.ingestion
+│   ├── ingestion/  recorder/  candles/  history/
+│   └── alerts/  notifier/  strategy/  paper/
 │       ├── pyproject.toml       its own dependencies and version
-│       ├── src/orderflow/ingestion/
+│       ├── src/orderflow/<name>/
 │       └── tests/
-├── infra/                       NATS config; later SQL migrations, Prometheus, Grafana
-├── tests/integration/           tests that need real NATS
-├── web/                         dashboard (phase 4)
+├── infra/                       configuration of NATS, Prometheus and Grafana
+├── tests/integration/           tests with a real NATS and database
+├── web/                         website and dashboard
 ├── Dockerfile                   one file, builds any service
 ├── docker-compose.yml
 └── docs/
 ```
 
-- A service may import `orderflow.common` and `orderflow.v1`, never another service. Services talk only through NATS.
+- A service may import `orderflow.common`, `orderflow.database` and `orderflow.v1`, never another service. Services talk only through NATS.
 - `orderflow run <service>` starts any service. A service registers itself through the `orderflow.services` entry point, so the command line never imports one directly.
-- Recorder, candles, history, alerts, strategy and paper trading each get a folder in `services/` when their phase starts.
+- A package can add commands to `orderflow` in the same way, through `orderflow.commands`: `orderflow migrate` and `orderflow alerts` work like that.
 
 The FIX client, parser, `initiator.cfg`, `store/`, both `FIX44.xml` copies and the old `proto/` folder have been removed. They stay in git history.
 

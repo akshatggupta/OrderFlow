@@ -2,7 +2,13 @@
 
 Live market data from Deribit, published once to [NATS](https://nats.io) and shared by small independent services. The main goal is low latency inside the pipeline.
 
-Built so far: the **ingestion** service. It reads quotes, trades and tickers from Deribit over WebSocket and publishes them as protobuf messages. A recorder, candles, a dashboard, alerts and paper trading come next.
+```
+Deribit ─ ingestion ─ NATS ─┬─ recorder ── TimescaleDB ── history
+                            ├─ candles
+                            ├─ alerts ──── notifier ── Telegram
+                            ├─ strategy ── paper trading
+                            └─ website (straight from the browser)
+```
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the design and the reasons behind it
 - [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md): the build order
@@ -14,10 +20,19 @@ One repository, one lock file, and one Python package per folder:
 ```
 packages/contracts    protobuf messages shared by every service
 packages/common       settings, NATS, streams, metrics, start and stop
+packages/database     connection and SQL migrations
 packages/cli          the `orderflow` command
 services/ingestion    Deribit to NATS
-infra/                configuration of NATS
-tests/integration/    tests against a real NATS
+services/recorder     saves everything to the database
+services/candles      1s, 1m, 5m and 1h candles from trades
+services/history      answers the website's requests for stored data
+services/alerts       price rules
+services/notifier     sends fired alerts to Telegram
+services/strategy     buy and sell signals
+services/paper        simulated trading of those signals
+web/                  the website
+infra/                configuration of NATS, Prometheus and Grafana
+tests/integration/    tests with a real NATS and database
 ```
 
 A service imports from `packages/` only, never from another service. Services talk through NATS.
@@ -27,17 +42,24 @@ A service imports from `packages/` only, never from another service. Services ta
 You need Docker, [uv](https://docs.astral.sh/uv/) and [Task](https://taskfile.dev). On Windows, use WSL2.
 
 ```bash
-cp .env.example .env              # then set the two NATS passwords, e.g. from: openssl rand -hex 24
-docker compose up -d --build      # NATS, then the streams, then ingestion
-docker compose logs -f ingestion
-task probe                        # latency from ingestion to a subscriber
+cp .env.example .env     # then set the three passwords, e.g. from: openssl rand -hex 24
+task up                  # builds and starts everything
 ```
 
-Metrics are at `http://127.0.0.1:9100/metrics`. `orderflow_ingestion_exchange_requests_total` counts every call made to Deribit.
+Then open <http://localhost:5173>. No real orders are ever sent: trading is simulated.
 
-A Deribit API key is optional. Without one, trades arrive in 100 ms batches. A key must belong to the host in `DERIBIT_WS_URL`: test and production accounts are separate.
+- `docker compose logs -f strategy` shows what one service is doing.
+- `task monitoring` starts Prometheus and Grafana, at <http://localhost:3000>.
+- `task probe` measures the latency from ingestion to a subscriber.
+- Metrics of ingestion are at `http://127.0.0.1:9100/metrics`. `orderflow_ingestion_exchange_requests_total` counts every call made to Deribit.
+
+A Deribit API key is optional. Without one, trades arrive in 100 ms batches. A key must belong to the host in `DERIBIT_WS_URL`: test and production accounts are separate. Give it read-only rights.
+
+Alerts go to the notifier's log until `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are set.
 
 If a host port is already in use, change it in `.env`.
+
+Coming from a version before 24 December 2026: prices stored in the old `nats-data` volume are no longer visible to the services, because NATS now uses accounts. They were kept for at most a day, and new ones are stored as usual.
 
 To run ingestion outside Docker instead:
 
@@ -51,15 +73,18 @@ task run -- ingestion
 
 | Command | What it does |
 |---|---|
+| `task up` | Build and start everything |
+| `task monitoring` | Start Prometheus and Grafana |
+| `task web` | Run the website on this machine and reload it on every change |
 | `task infra` | Start NATS and wait until it is healthy |
 | `task setup` | Create or update the JetStream streams |
 | `task run -- <service>` | Run one service on this machine |
 | `task probe -- --count 1000` | Measure latency inside the Compose network. Ingestion must be running there. |
 | `task stop` | Stop all containers and keep the stored data |
-| `task proto` | Regenerate the Python code after changing the `.proto` file |
+| `task proto` | Regenerate the Python and TypeScript code after changing the `.proto` file |
 | `task lint` | Check style and formatting |
 | `task test` | Unit tests |
-| `task test:integration` | Integration tests. They start and remove their own NATS. |
+| `task test:integration` | Integration tests. They start and remove their own NATS and database. |
 
 ## Add a service
 

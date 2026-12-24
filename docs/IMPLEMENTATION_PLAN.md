@@ -9,7 +9,7 @@ Build OrderFlow in the order below. Where this plan and the architecture text di
 ## 1. Rules
 
 1. **Work on a new branch**, `feat/ws-ingestion`, cut from `akshat/service-setup`. Do not push, and do not touch the existing stash.
-2. **One phase at a time.** A phase is finished only when its "done when" check passes. Run the check and report the real result.
+2. **One phase at a time.** A phase is finished only when its "done when" check passes. Run the check and report the real result. *(22 December: the owner asked for phases 2 to 6 to be built at the same time. The checks still apply.)*
 3. **Use only the calls in section 4.** They were checked against the library source for the pinned versions. If you need a call that is not listed, read the installed package's source first. Do not write a signature from memory.
 4. **Fast-path code** (ingestion, strategy, alerts engine) follows the five latency rules in ARCHITECTURE.md section 3: no database, HTTP, disk, `print` or per-message logging while handling a message.
 5. **Never log or print** `DERIBIT_CLIENT_SECRET`, the `public/auth` request, or any access token.
