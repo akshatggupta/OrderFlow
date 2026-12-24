@@ -51,7 +51,7 @@ Then open <http://localhost:5173>. No real orders are ever sent: trading is simu
 - `docker compose logs -f strategy` shows what one service is doing.
 - `task monitoring` starts Prometheus and Grafana, at <http://localhost:3000>.
 - `task probe` measures the latency from ingestion to a subscriber.
-- Metrics of ingestion are at `http://127.0.0.1:9100/metrics`. `orderflow_ingestion_exchange_requests_total` counts every call made to Deribit.
+- Metrics of ingestion are at `http://127.0.0.1:9100/metrics`. `orderflow_ingestion_exchange_requests_total` counts every call it makes to Deribit. Paper trading makes one more per symbol, ever.
 
 A Deribit API key is optional. Without one, trades arrive in 100 ms batches. A key must belong to the host in `DERIBIT_WS_URL`: test and production accounts are separate. Give it read-only rights.
 
@@ -59,7 +59,7 @@ Alerts go to the notifier's log until `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID
 
 If a host port is already in use, change it in `.env`.
 
-Coming from a version before 24 December 2026: prices stored in the old `nats-data` volume are no longer visible to the services, because NATS now uses accounts. They were kept for at most a day, and new ones are stored as usual.
+Coming from a version before 24 December 2026: prices stored in the old `nats-data` volume are no longer visible to the services, because NATS now uses accounts. New ones are stored as usual. The old files stay in the volume and do no harm. To free the space: `docker compose exec nats rm -r '/data/jetstream/$G'`.
 
 To run ingestion outside Docker instead:
 

@@ -41,7 +41,7 @@ The text below is the design. Where the finished services differ, this table is 
 | Browser access to NATS | The browser has its own NATS account and sees only what is exported to it (section 9). Permissions inside one shared account were not enough: a page could have NATS send stored prices to our own subjects. |
 | Closed candles | Sent with a JetStream ack and a message id, because each one is sent only once. |
 | When a candle closes | The time JetStream stored a trade decides whether it is late. That time is saved with the trade, so reading again after a restart gives the same candles. |
-| Candles after a restart | Trades are read again from the start of the previous hour, so a stop across a full hour loses nothing. |
+| Candles after a restart | Trades are read again from the start of the previous hour, so a stop of up to an hour loses nothing. |
 | Silence | Flat candles stop after an hour without a trade in a symbol. The chart then has a gap, because flat candles would claim that the price stood still. |
 | Old alerts | The notifier does not send alerts older than 24 hours. |
 | Daily loss limit | Counts realized losses after fees, over all symbols, per UTC day. Unrealized losses do not count. |
