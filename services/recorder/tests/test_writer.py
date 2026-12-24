@@ -1,5 +1,6 @@
 """The writer with a fake database and fake messages."""
 
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -164,3 +165,19 @@ async def test_a_number_that_never_arrives_is_reported(monkeypatch):
     await handle(monkeypatch, FakePool(), [quote(1), quote(4)])
 
     assert metric("missing_messages_total", subject=SUBJECT) == before + 2
+
+
+async def test_a_connection_that_breaks_during_a_stop_does_not_hide_the_stop(monkeypatch):
+    class BreakingPool(FakePool):
+        async def execute(self, query, *columns):
+            try:
+                await asyncio.sleep(60)
+            except asyncio.CancelledError:
+                raise asyncpg.InternalClientError("cannot switch to state 12") from None
+
+    task = asyncio.create_task(handle(monkeypatch, BreakingPool(), [quote(1)]))
+    await asyncio.sleep(0.01)
+    task.cancel()
+    await asyncio.wait([task], timeout=1)
+
+    assert task.cancelled()

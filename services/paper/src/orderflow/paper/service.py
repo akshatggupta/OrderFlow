@@ -4,7 +4,8 @@ import asyncio
 import logging
 import math
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from decimal import Decimal
 
 import asyncpg
@@ -17,10 +18,10 @@ from nats.js.api import Header
 from prometheus_client import Counter
 
 from orderflow.common import subjects
-from orderflow.common.consumer import read_batches
+from orderflow.common.consumer import ACK_WAIT_S, read_batches
 from orderflow.common.metrics import start_metrics
 from orderflow.common.natsio import nats_connection
-from orderflow.database.connection import UNAVAILABLE, database
+from orderflow.database.connection import UNAVAILABLE, database, stop_if_cancelled
 from orderflow.paper.config import PaperSettings
 from orderflow.paper.instruments import Instruments
 from orderflow.paper.market import Market, Offer, StalePrice
@@ -37,6 +38,7 @@ _POSITION_INTERVAL_S = 1
 # An unchanged position is sent again this often, for listeners that joined late.
 _POSITION_REPEAT_S = 30
 _DATABASE_RETRY_S = 1
+_REMIND_S = ACK_WAIT_S / 3
 _NS_PER_MS = 1_000_000
 _MAX_NAME_LENGTH = 200
 
@@ -134,6 +136,8 @@ class Trader:
         self._market = market
         self._instruments = instruments
         self._fill_delay_ns = fill_delay_ns
+        # First come, first served, so fills that wait for the database keep their order.
+        self._saving = asyncio.Lock()
 
     async def handle(self, msg: Msg) -> None:
         try:
@@ -160,10 +164,12 @@ class Trader:
             missed = "no_price"
             offer = await self._next_offer(signal)
 
-        if offer is None:
-            result = await _until_saved(msg, lambda: self._store.find(signal.signal_id))
-        else:
-            result = await _until_saved(msg, lambda: self._store.fill(signal, offer, contract))
+        async with _kept_from_others(msg):
+            if offer is None:
+                result = await _until_saved(lambda: self._store.find(signal.signal_id))
+            else:
+                async with self._saving:
+                    result = await _until_saved(lambda: self._store.fill(signal, offer, contract))
         match result:
             case Saved(fill, new):
                 return "filled" if new else "duplicate", fill
@@ -196,16 +202,32 @@ class Trader:
         return True
 
 
-async def _until_saved[T](msg: Msg, work: Callable[[], Awaitable[T]]) -> T:
-    """Repeat database work until the database accepts it. NATS keeps the signal ours meanwhile."""
+@asynccontextmanager
+async def _kept_from_others(msg: Msg) -> AsyncIterator[None]:
+    """However long the database is away, NATS does not send the signal a second time."""
+
+    async def remind() -> None:
+        while True:
+            await asyncio.sleep(_REMIND_S)
+            await msg.in_progress()
+
+    reminder = asyncio.create_task(remind())
+    try:
+        yield
+    finally:
+        reminder.cancel()
+
+
+async def _until_saved[T](work: Callable[[], Awaitable[T]]) -> T:
+    """Repeat database work until the database accepts it."""
     while True:
         try:
             return await work()
         except ValueError:
             raise  # asyncpg's error for a value that does not fit is also an InterfaceError
         except UNAVAILABLE as error:
+            stop_if_cancelled()
             log.warning("Database is away, trying again: %s", type(error).__name__)
-            await msg.in_progress()
             await asyncio.sleep(_DATABASE_RETRY_S)
 
 
@@ -239,6 +261,7 @@ async def _publish_positions(
         try:
             positions = await store.positions()
         except UNAVAILABLE as error:
+            stop_if_cancelled()
             log.warning("Cannot read the positions: %s", type(error).__name__)
             positions = []
         for held in positions if nc.is_connected else ():

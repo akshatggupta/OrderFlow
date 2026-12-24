@@ -12,7 +12,7 @@ import asyncpg
 import httpx
 from prometheus_client import Counter
 
-from orderflow.database.connection import UNAVAILABLE
+from orderflow.database.connection import UNAVAILABLE, stop_if_cancelled
 from orderflow.paper.market import Instrument
 from orderflow.paper.position import Contract
 
@@ -112,6 +112,7 @@ class Instruments:
                     contract.taker_fee,
                 )
             except UNAVAILABLE as error:
+                stop_if_cancelled()
                 log.warning("Cannot save %s, trying again: %s", symbol, type(error).__name__)
                 await asyncio.sleep(_SAVE_RETRY_S)
             else:

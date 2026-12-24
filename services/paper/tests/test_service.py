@@ -1,5 +1,6 @@
 """The parts of the service that need neither NATS nor a database."""
 
+import asyncio
 from decimal import Decimal as D
 from decimal import InvalidOperation
 
@@ -9,10 +10,10 @@ from google.protobuf.message import DecodeError
 
 from orderflow.paper import service
 from orderflow.paper.instruments import Instruments
-from orderflow.paper.market import Market
+from orderflow.paper.market import Market, Offer
 from orderflow.paper.position import Contract, Position
 from orderflow.paper.service import parse_signal, position_message
-from orderflow.paper.store import OpenPosition
+from orderflow.paper.store import OpenPosition, Saved
 from orderflow.v1 import orderflow_pb2 as pb
 
 BTC = Contract(inverse=True, currency="BTC", taker_fee=D(0))
@@ -108,7 +109,84 @@ async def handle(monkeypatch, *errors):
 async def test_the_database_being_away_is_waited_out(monkeypatch):
     away = asyncpg.CannotConnectNowError("starting up"), asyncpg.InterfaceError("closed")
 
-    assert await handle(monkeypatch, *away) == ["in_progress", "in_progress", "ack"]
+    assert await handle(monkeypatch, *away) == ["ack"]
+
+
+async def test_the_signal_stays_ours_while_the_database_is_away(monkeypatch):
+    monkeypatch.setattr(service, "_REMIND_S", 0.01)
+    msg = FakeMsg(signal())
+
+    async with service._kept_from_others(msg):
+        await asyncio.sleep(0.05)
+    reminders = len(msg.calls)
+    await asyncio.sleep(0.03)
+
+    assert reminders >= 2
+    assert len(msg.calls) == reminders
+
+
+class FillingStore:
+    """Saves fills, but only once the database is back."""
+
+    def __init__(self):
+        self.back = asyncio.Event()
+        self.saved = []
+
+    async def fill(self, signal, offer, contract):
+        if not self.back.is_set():
+            raise asyncpg.InterfaceError("closed")
+        self.saved.append(signal.signal_id)
+        return Saved(pb.PaperFill(signal_id=signal.signal_id, exchange="e", symbol="s"), new=True)
+
+
+class FakeStream:
+    def __init__(self, *errors):
+        self.errors = list(errors)
+
+    async def publish(self, *args, **kwargs):
+        if self.errors:
+            raise self.errors.pop(0)
+
+
+def trader(monkeypatch, stream, store):
+    monkeypatch.setattr(service, "_DATABASE_RETRY_S", 0.01)
+    monkeypatch.setattr(service.subjects, "paper_fill", lambda *names: "paper.fill")
+
+    async def next_offer(self, signal):
+        return Offer(D(1), D(1), seen_ns=1)
+
+    monkeypatch.setattr(service.Trader, "_next_offer", next_offer)
+    instruments = Instruments(pool=None, api_url="")
+    monkeypatch.setattr(instruments, "get", lambda instrument: BTC)
+    return service.Trader(stream, store, Market(), instruments, fill_delay_ns=0)
+
+
+async def test_fills_that_wait_for_the_database_are_saved_in_order(monkeypatch):
+    store = FillingStore()
+    trades = trader(monkeypatch, FakeStream(), store)
+    names = [f"s{number}" for number in range(20)]
+
+    async with asyncio.TaskGroup() as tasks:
+        for name in names:
+            msg = FakeMsg(signal(signal_id=name, expires_ns=2**62))
+            tasks.create_task(trades.handle(msg))
+            await asyncio.sleep(0.001)
+        store.back.set()
+
+    assert store.saved == names
+
+
+async def test_a_fill_that_was_not_sent_is_not_acked(monkeypatch):
+    store = FillingStore()
+    store.back.set()
+    trades = trader(monkeypatch, FakeStream(TimeoutError()), store)
+    first, again = (FakeMsg(signal(expires_ns=2**62)) for _ in range(2))
+
+    await trades.handle(first)
+    await trades.handle(again)
+
+    assert first.calls == []
+    assert again.calls == ["ack"]
 
 
 @pytest.mark.parametrize(

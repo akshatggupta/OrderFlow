@@ -18,7 +18,7 @@ from orderflow.alerts.sender import AlertSender
 from orderflow.common import subjects
 from orderflow.common.metrics import latency_histogram, start_metrics
 from orderflow.common.natsio import nats_connection
-from orderflow.database.connection import UNAVAILABLE, database
+from orderflow.database.connection import UNAVAILABLE, database, stop_if_cancelled
 from orderflow.v1 import orderflow_pb2 as pb
 
 # The rules are also loaded without being asked, in case a reload message was missed.
@@ -100,6 +100,7 @@ async def _watch(nc: Client, pool: asyncpg.Pool, sender: AlertSender) -> None:
         try:
             rules = await _load_rules(pool)
         except UNAVAILABLE as error:
+            stop_if_cancelled()
             log.warning("Cannot load the rules, keeping the old ones: %s", type(error).__name__)
             wait_s = _DATABASE_RETRY_S
         else:

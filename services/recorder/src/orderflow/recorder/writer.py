@@ -13,7 +13,7 @@ from nats.js import JetStreamContext
 from prometheus_client import Counter, Gauge, Histogram
 
 from orderflow.common.consumer import ACK_WAIT_S, read_batches
-from orderflow.database.connection import UNAVAILABLE
+from orderflow.database.connection import UNAVAILABLE, stop_if_cancelled
 from orderflow.recorder.gaps import GapTracker
 from orderflow.recorder.tables import Row, Table
 
@@ -145,6 +145,7 @@ class TableWriter:
             except _REFUSED:  # first, because asyncpg's own data error is also in UNAVAILABLE
                 raise
             except _TRY_AGAIN as error:
+                stop_if_cancelled()
                 if not waiting:
                     log.warning("Cannot save %s, retrying: %r", self._table.name, error)
                 waiting = True
