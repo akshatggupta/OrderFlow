@@ -10,6 +10,27 @@ tasks:
     desc: Show available tasks
     cmd: task --list
 
+  up:
+    desc: Build and start everything, then open http://localhost:5173
+    cmd: docker compose up -d --build --wait
+
+  monitoring:
+    desc: Start Prometheus and Grafana, then open http://localhost:3000
+    cmd: docker compose --profile monitoring up -d --wait prometheus grafana
+
+  web:
+    desc: Run the website on this machine and reload it on every change
+    deps: [web:install]
+    dir: web
+    cmd: npm run dev
+
+  web:install:
+    internal: true
+    dir: web
+    cmd: npm ci --no-audit --no-fund
+    status:
+      - test node_modules/.package-lock.json -nt package-lock.json
+
   infra:
     desc: Start NATS and wait until it is healthy
     cmd: docker compose up -d --wait nats
@@ -28,25 +49,49 @@ tasks:
 
   stop:
     desc: Stop all containers and keep the stored data
-    cmd: docker compose down
+    cmd: docker compose --profile monitoring down
 
   proto:
-    desc: Regenerate the Python code from the .proto file
+    desc: Regenerate the Python and TypeScript code from the .proto file
+    deps: [web:install]
     cmd: >-
       uv run python -m grpc_tools.protoc -I {{.CONTRACTS}}/proto
       --python_out={{.CONTRACTS}}/src --pyi_out={{.CONTRACTS}}/src
+      --plugin=web/node_modules/.bin/protoc-gen-es
+      --es_out=web/src/gen --es_opt=target=js+dts
       {{.CONTRACTS}}/proto/orderflow/v1/orderflow.proto
 
   lint:
-    desc: Check code style and formatting
+    desc: Check code style, formatting and types
+    cmds:
+      - task: lint:python
+      - task: lint:web
+
+  lint:python:
     cmds:
       - uv run ruff check .
       - uv run ruff format --check .
 
+  lint:web:
+    deps: [web:install]
+    dir: web
+    cmd: npm run lint
+
   test:
     desc: Run the unit tests
+    cmds:
+      - task: test:python
+      - task: test:web
+
+  test:python:
+    desc: "Run the Python unit tests, for example: task test:python -- services/candles"
     cmd: uv run pytest -m "not integration" {{.CLI_ARGS}}
 
+  test:web:
+    deps: [web:install]
+    dir: web
+    cmd: npm test
+
   test:integration:
-    desc: Run the integration tests against a real NATS in Docker
+    desc: Run the integration tests against a real NATS and database in Docker
     cmd: uv run pytest -m integration {{.CLI_ARGS}}

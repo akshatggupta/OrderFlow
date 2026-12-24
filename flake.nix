@@ -20,6 +20,7 @@
             pkgs.python312
             pkgs.uv
             pkgs.go-task
+            pkgs.nodejs_22
           ];
 
           # Use the Python above instead of downloading one.

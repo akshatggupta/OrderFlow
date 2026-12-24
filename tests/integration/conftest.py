@@ -1,6 +1,8 @@
 """A throwaway NATS and database, started from the real docker-compose.yml."""
 
+import contextlib
 import os
+import random
 import socket
 import subprocess
 import uuid
@@ -35,10 +37,16 @@ class NatsServer:
 
 
 def _free_port() -> int:
-    """Chosen here, not by Docker, because Docker would pick a new one after a restart."""
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
+    """Chosen here, not by Docker, because Docker would pick a new one after a restart.
+
+    It is below the range that the system uses for outgoing connections. One of those could
+    otherwise take the port before Docker does.
+    """
+    while True:
+        port = random.randrange(20_000, 32_000)
+        with socket.socket() as sock, contextlib.suppress(OSError):
+            sock.bind(("127.0.0.1", port))
+            return port
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,7 +58,7 @@ class DatabaseServer:
 
 @pytest.fixture(scope="session")
 def ports() -> dict[str, str]:
-    names = ("NATS_PORT", "NATS_MONITOR_PORT", "NATS_WEBSOCKET_PORT", "POSTGRES_PORT")
+    names = ("NATS_PORT", "NATS_WEBSOCKET_PORT", "POSTGRES_PORT", "WEB_PORT")
     return {name: str(_free_port()) for name in names}
 
 
