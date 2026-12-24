@@ -42,7 +42,7 @@ STREAMS: tuple[StreamConfig, ...] = (
     _stream("CANDLES", subjects.ALL_CLOSED_CANDLES, keep_days=7),
     _stream("ALERTS", subjects.ALL_ALERTS, keep_days=7),
     _stream("SIGNALS", subjects.ALL_SIGNALS, keep_days=7),
-    _stream("PAPER", subjects.ALL_PAPER, keep_days=30),
+    _stream("PAPER", subjects.ALL_PAPER, keep_days=30, max_bytes=1024**3),
 )
 
 

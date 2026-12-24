@@ -30,7 +30,7 @@ def test_streams_match_the_architecture():
         "CANDLES": (["candles.closed.>"], 7 * DAY_S, None, None),
         "ALERTS": (["alerts.triggered.>"], 7 * DAY_S, None, None),
         "SIGNALS": (["signals.>"], 7 * DAY_S, None, None),
-        "PAPER": (["paper.>"], 30 * DAY_S, None, None),
+        "PAPER": (["paper.>"], 30 * DAY_S, 1024**3, None),
     }
     for stream in STREAMS:
         assert stream.retention == RetentionPolicy.LIMITS
