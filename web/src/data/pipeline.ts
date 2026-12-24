@@ -18,7 +18,7 @@ interface Second {
 export class PipelineMeter {
   #current: Second = { messages: 0, latencies: [] };
   #window: Second[] = [];
-  #roundTripMs = Number.POSITIVE_INFINITY;
+  #roundTripMs = Number.NEGATIVE_INFINITY; // no delay can be trusted before the first one
 
   /** Measured with the browser's clock alone, so it is right even if the two clocks differ. */
   onRoundTrip(milliseconds: number): void {
