@@ -142,3 +142,13 @@ def test_replies_and_heartbeats(frames):
 def test_malformed_frame_raises_value_error(raw):
     with pytest.raises(ValueError):
         frame_decoder.decode(raw)
+
+
+@pytest.mark.parametrize("number", ["NaN", "Infinity", "-Infinity", "1e999"])
+def test_a_price_that_is_not_a_number_never_gets_in(frames, number):
+    """The other services rely on this and do not check again."""
+    raw = bytes(data_of(frames("quote")[0]))
+    price = json.dumps(json.loads(raw)["best_bid_price"]).encode()
+
+    with pytest.raises(ValueError):
+        quote_decoder.decode(raw.replace(price, number.encode()))
