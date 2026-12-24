@@ -1,0 +1,24 @@
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  - job_name: orderflow
+    static_configs:
+      - targets:
+          - ingestion:9100
+          - recorder:9100
+          - candles:9100
+          - history:9100
+          - alerts:9100
+          - notifier:9100
+          - strategy:9100
+          - paper:9100
+    relabel_configs:
+      # Call each target by its service name, without the port.
+      - source_labels: [__address__]
+        regex: (.+):\d+
+        target_label: instance
