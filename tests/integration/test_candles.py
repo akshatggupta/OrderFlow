@@ -232,13 +232,27 @@ async def test_closed_candles_equal_sql_over_the_trades_across_a_restart(
     assert max(count for (subject, _), count in live.items() if ".1s." in subject) <= 5
 
 
+def _forget_new_consumers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """After an outage, nats-py sometimes keeps the name of a consumer that is gone. Now always."""
+    recreate = JetStreamContext._JSI.recreate_consumer
+
+    async def recreate_and_forget(jsi: JetStreamContext._JSI) -> None:
+        old_name = jsi._psub._consumer
+        await recreate(jsi)
+        jsi._psub._consumer = old_name
+
+    monkeypatch.setattr(JetStreamContext._JSI, "recreate_consumer", recreate_and_forget)
+
+
 async def test_a_nats_restart_loses_no_stored_trade(
     nc: Client,
     js: JetStreamContext,
     nats_server: NatsServer,
     settings: CandlesSettings,
     published: list[tuple[str, pb.Candle]],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    _forget_new_consumers(monkeypatch)
     feed = TradeFeed(nc)
     async with _service(settings) as running:
         # Interrupted before the first trade, then again after some.

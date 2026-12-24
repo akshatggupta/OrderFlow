@@ -8,10 +8,10 @@ from datetime import UTC, datetime
 from itertools import batched
 
 import nats.errors
+import nats.js.errors
 from google.protobuf.message import DecodeError
 from nats.aio.client import Client
 from nats.aio.msg import Msg
-from nats.js import JetStreamContext
 from nats.js.api import ConsumerConfig, DeliverPolicy, Header
 from prometheus_client import Counter, Gauge
 
@@ -23,6 +23,7 @@ from orderflow.common.natsio import nats_connection
 from orderflow.common.timeframes import SECONDS
 from orderflow.v1 import orderflow_pb2 as pb
 
+_STREAM = "MARKETDATA"
 _HOUR_MS = SECONDS["1h"] * 1000
 # Read a little more than that. The exchange's clock can be ahead of ours, and an
 # earlier trade gives the price of the candles before the first trade.
@@ -53,26 +54,26 @@ class CandleBuilder:
         self._js = nc.jetstream()
         self._aggregator = Aggregator(start_ms)
         self._read_from_ms = start_ms - _LEAD_IN_MS
-        self._last_read: Msg.Metadata | None = None
+        self._last_read_seq = 0  # in the stream
 
     async def run(self) -> None:
         """Read trades in the background, and let time pass once they have all been read."""
-        subscription = await self._subscribe()
+        await self._subscribe()
         while True:
             await asyncio.sleep(LIVE_INTERVAL_MS / 1000)
             now_ms = time.time_ns() // 1_000_000 - _SETTLE_MS
-            if await self._has_read_everything(subscription):
+            if await self._has_read_everything():
                 _READ_UNTIL.set(now_ms / 1000)
                 await self._publish(self._aggregator.on_time(now_ms))
 
-    async def _subscribe(self) -> JetStreamContext.PushSubscription:
+    async def _subscribe(self) -> None:
         config = ConsumerConfig(
             deliver_policy=DeliverPolicy.BY_START_TIME,
             opt_start_time=datetime.fromtimestamp(self._read_from_ms / 1000, UTC),
         )
-        subscription = await self._js.subscribe(
+        await self._js.subscribe(
             subjects.ALL_TRADES,
-            stream="MARKETDATA",
+            stream=_STREAM,
             cb=self._on_message,
             ordered_consumer=True,
             idle_heartbeat=_HEARTBEAT_S,
@@ -81,31 +82,27 @@ class CandleBuilder:
         # nats-py reuses this object to continue from a sequence number after an interruption, and
         # NATS rejects a request that has both a start time and a start sequence.
         config.opt_start_time = None
-        return subscription
 
-    async def _has_read_everything(self, subscription: JetStreamContext.PushSubscription) -> bool:
+    async def _has_read_everything(self) -> bool:
         """Whether every trade stored before this call was read.
 
-        Our clock alone cannot tell: after a restart or an outage it is ahead of the trades.
+        Our clock alone cannot tell: after a restart or an outage it is ahead of the trades. Nor
+        can the consumer: after an outage, nats-py may still know it by the name of an old one.
         """
         try:
-            consumer = await subscription.consumer_info()
+            newest = await self._js.get_last_msg(_STREAM, subjects.ALL_TRADES)
+        except nats.js.errors.NotFoundError:
+            return True  # no trade is stored
         except nats.errors.ConnectionClosedError:
             raise
-        except nats.errors.Error:  # NATS is away, or the consumer is being replaced
+        except nats.errors.Error:  # NATS is away
             return False
-        if consumer.delivered is None or consumer.num_pending or subscription.pending_msgs:
-            return False
-        delivered = consumer.delivered.consumer_seq
-        last = self._last_read
-        return delivered == 0 or (
-            last is not None
-            and last.consumer == consumer.name
-            and last.sequence.consumer >= delivered
-        )
+        if newest.time.timestamp() * 1000 < self._read_from_ms:
+            return True
+        return self._last_read_seq >= newest.seq
 
     async def _on_message(self, msg: Msg) -> None:
-        self._last_read = msg.metadata
+        self._last_read_seq = msg.metadata.sequence.stream
         stored_ms = int(msg.metadata.timestamp.timestamp() * 1000)
         if stored_ms < self._read_from_ms:
             return  # nats-py starts from the oldest trade if it is interrupted before the first
