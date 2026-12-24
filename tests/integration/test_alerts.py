@@ -189,7 +189,8 @@ async def test_alerts_continue_after_a_nats_restart(
     await running.prices(99, 106)
     await running.stop()
 
-    assert [alert.value for alert in await _stored(js)] == [106]
+    # 105 is reported too: the price was below before the break, so it really crossed.
+    assert [alert.value for alert in await _stored(js)] == [105, 106]
 
 
 async def test_rules_survive_a_database_restart(

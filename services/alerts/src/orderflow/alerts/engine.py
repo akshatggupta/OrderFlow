@@ -111,10 +111,8 @@ class _RuleState:
         self._quiet_until_ns = 0
 
     def interrupt(self) -> None:
-        """Quotes were missed. The next value may be past the threshold without us having seen it
-        cross, so it counts as the first one again."""
-        if self._armed:
-            self._armed = None
+        """Quotes were missed, so a move can no longer be measured. An armed rule stays armed: the
+        price was on the other side before, so a crossing in between is real."""
         if self._window:
             self._window.clear()
 

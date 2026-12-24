@@ -175,12 +175,21 @@ BREAKS = [lose_a_quote, restart_ingestion, disconnect_the_exchange]
 
 
 @pytest.mark.parametrize("interrupt", BREAKS)
-def test_a_crossing_nobody_saw_does_not_fire(interrupt):
+def test_a_crossing_during_a_break_still_fires(interrupt):
     market = Market(rule())
     market.price(99)
     interrupt(market)
 
-    assert market.fired(105, 99.95, 106, 99, 107) == [107]
+    assert market.fired(105, 106) == [105]
+
+
+@pytest.mark.parametrize("interrupt", BREAKS)
+def test_a_break_does_not_turn_an_old_state_into_a_crossing(interrupt):
+    market = Market(rule())
+    market.price(105)  # already above when we first looked
+    interrupt(market)
+
+    assert market.fired(106, 99, 107) == [107]
 
 
 @pytest.mark.parametrize("interrupt", BREAKS)
