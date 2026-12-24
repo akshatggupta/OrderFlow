@@ -1,5 +1,6 @@
-import { SYMBOLS, useMarket, useTrades, type MarketSymbol } from "../data";
+import { SYMBOLS, type MarketSymbol } from "../data";
 import { coin, formatPrice } from "../lib/format.ts";
+import { useLastPrice } from "../lib/price.ts";
 import { Tick } from "../lib/Tick.tsx";
 import { Choice } from "./Choice.tsx";
 import styles from "./symbols.module.css";
@@ -24,9 +25,7 @@ export function SymbolSwitch({ symbol, onChange }: Props) {
 }
 
 function SymbolPrice({ symbol }: { symbol: MarketSymbol }) {
-  const trade = useTrades(symbol, 1)[0];
-  const { mark } = useMarket(symbol);
-  const price = trade?.price ?? mark;
+  const { price, trade } = useLastPrice(symbol);
   return (
     <>
       <span className={styles.name}>{coin(symbol)}</span>
