@@ -10,6 +10,8 @@ from orderflow.database.connection import DatabaseSettings, database
 
 # Any fixed number. It stops two migrations from running at the same time.
 _LOCK = 7_231_905
+# Changing a large table is slow, and so is waiting for another migration.
+_TIMEOUT_S = 3600
 
 
 async def migrate(pool: asyncpg.Pool) -> list[str]:
@@ -20,7 +22,7 @@ async def migrate(pool: asyncpg.Pool) -> list[str]:
     )
     applied = []
     async with pool.acquire() as connection:
-        await connection.execute("SELECT pg_advisory_lock($1)", _LOCK)
+        await connection.execute("SELECT pg_advisory_lock($1)", _LOCK, timeout=_TIMEOUT_S)
         await connection.execute(
             "CREATE TABLE IF NOT EXISTS schema_migrations "
             "(version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"
@@ -32,7 +34,7 @@ async def migrate(pool: asyncpg.Pool) -> list[str]:
             if version in done:
                 continue
             async with connection.transaction():
-                await connection.execute(script.read_text())
+                await connection.execute(script.read_text(), timeout=_TIMEOUT_S)
                 await connection.execute(
                     "INSERT INTO schema_migrations (version) VALUES ($1)", version
                 )

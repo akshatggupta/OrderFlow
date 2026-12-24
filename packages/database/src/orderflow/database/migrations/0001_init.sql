@@ -64,17 +64,20 @@ SELECT create_hypertable('trades',  by_range('time', INTERVAL '1 day'));
 SELECT create_hypertable('tickers', by_range('time', INTERVAL '1 day'));
 SELECT create_hypertable('candles', by_range('open_time', INTERVAL '30 days'));
 
--- Compress after 7 days. JetStream redelivers for at most 1 day, so a late row never meets a
--- compressed chunk.
+-- Compress after 7 days. JetStream keeps market data for 1 day, so a late row never meets a
+-- compressed chunk. A candle can, and ON CONFLICT still ignores a second copy.
 ALTER TABLE quotes SET (timescaledb.enable_columnstore,
   timescaledb.segmentby = 'symbol', timescaledb.orderby = 'time DESC');
 ALTER TABLE trades SET (timescaledb.enable_columnstore,
   timescaledb.segmentby = 'symbol', timescaledb.orderby = 'time DESC');
 ALTER TABLE tickers SET (timescaledb.enable_columnstore,
   timescaledb.segmentby = 'symbol', timescaledb.orderby = 'time DESC');
+ALTER TABLE candles SET (timescaledb.enable_columnstore,
+  timescaledb.segmentby = 'symbol, timeframe', timescaledb.orderby = 'open_time DESC');
 CALL add_columnstore_policy('quotes',  after => INTERVAL '7 days');
 CALL add_columnstore_policy('trades',  after => INTERVAL '7 days');
 CALL add_columnstore_policy('tickers', after => INTERVAL '7 days');
+CALL add_columnstore_policy('candles', after => INTERVAL '7 days');
 
 -- Trades and candles are kept.
 SELECT add_retention_policy('quotes',  drop_after => INTERVAL '30 days');

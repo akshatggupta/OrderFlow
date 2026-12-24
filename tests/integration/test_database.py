@@ -34,6 +34,7 @@ async def test_market_data_is_compressed_and_only_quotes_and_tickers_expire(
         ("quotes", "policy_compression"),
         ("trades", "policy_compression"),
         ("tickers", "policy_compression"),
+        ("candles", "policy_compression"),
         ("quotes", "policy_retention"),
         ("tickers", "policy_retention"),
     }

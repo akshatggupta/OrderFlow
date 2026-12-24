@@ -10,7 +10,7 @@ from typing import Self
 
 import asyncpg
 
-from orderflow.common.config import url
+from orderflow.common.config import SettingError, url
 
 DEFAULT_DATABASE_URL = "postgresql://orderflow:orderflow@127.0.0.1:5432/orderflow"
 
@@ -59,6 +59,8 @@ async def _connect(settings: DatabaseSettings, max_connections: int) -> asyncpg.
                 max_size=max_connections,
                 command_timeout=_COMMAND_TIMEOUT_S,
             )
+        except asyncpg.ClientConfigurationError:  # also an InterfaceError, but waiting cannot help
+            raise SettingError("DATABASE_URL", "has an option that is not valid") from None
         except UNAVAILABLE as error:
             log.warning("Database is not ready, trying again: %s", type(error).__name__)
             await asyncio.sleep(_RETRY_S)
