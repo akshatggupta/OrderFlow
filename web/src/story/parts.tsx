@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 import { usePipeline } from "../data";
 import styles from "./journey.module.css";
 import { BYTES } from "./pipeline.ts";
+import { MEASURED, SLOWEST, TYPICAL, ZOOMED } from "./timeline.ts";
 
 /** Who listens to prices, top to bottom, and what each one sets off next. */
 export const RECEIVERS: { name: string; next?: string }[] = [
@@ -17,23 +18,23 @@ export const RECEIVERS: { name: string; next?: string }[] = [
 const CAPTIONS = [
   {
     title: "Everything OrderFlow does happens in here.",
-    text: "This is the same ruler, about 120 times closer. The clock starts when ingestion receives the price.",
+    text: `This is the same ruler, about ${ZOOMED} times closer. The clock starts when ingestion receives the price.`,
   },
   {
     title: `Packed into about ${BYTES} bytes.`,
-    text: "Encoding takes 0.006 ms. Each stroke you see is one byte.",
+    text: `Encoding takes ${MEASURED.encode} ms. Each stroke you see is one byte.`,
   },
   {
     title: "Published once.",
-    text: "Handing the message to NATS costs ingestion 0.013 ms. It waits for nobody, so a slow service cannot hold up the next price.",
+    text: `Handing the message to NATS costs ingestion ${MEASURED.publish} ms. It waits for nobody, so a slow service cannot hold up the next price.`,
   },
   {
     title: "Copied to everyone at the same time.",
-    text: "NATS brings it to every live subscriber in about 0.6 ms. None of them waits for another.",
+    text: "NATS sends a copy to every live subscriber. None of them waits for another.",
   },
   {
-    title: "In their hands after about 0.8 ms.",
-    text: "That is typical. In most runs, 99 in 100 arrived within 2 to 3 ms, measured on a development machine. The recorder and the candles read the stored copy a moment later.",
+    title: `In their hands after about ${TYPICAL}.`,
+    text: `That is typical. 99 in 100 arrive within ${SLOWEST}, measured on a development machine with every service running. The recorder and the candles read the stored copy a moment later.`,
   },
 ] as const;
 
@@ -42,11 +43,11 @@ export function Outside() {
     <div className={styles.outside} data-outside>
       <h2>First, a price has to get here.</h2>
       <p>
-        The exchange is in London. Crossing the internet takes about 95 ms one way, and no code can
-        make that shorter. Each stroke is one millisecond.
+        The exchange is in London. Crossing the internet takes about {MEASURED.network} ms one way,
+        and no code can make that shorter. Each stroke is one millisecond.
       </p>
       <p className={styles.sliver}>
-        The blue edge is OrderFlow, drawn to scale: <strong>0.8&nbsp;ms</strong>
+        The blue edge is OrderFlow, drawn to scale: <strong>{TYPICAL}</strong>
       </p>
     </div>
   );

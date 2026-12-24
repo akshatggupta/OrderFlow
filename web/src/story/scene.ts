@@ -2,7 +2,7 @@ import { token, type CanvasSize } from "../lib/canvas.ts";
 import { mix } from "../lib/math.ts";
 import { type Area, drawPipeline, layoutPipeline, type Layout, wideRadius } from "./pipeline.ts";
 import { drawRuler, LOW, LOW_LABELS, type Palette } from "./ruler.ts";
-import type { Moment } from "./timeline.ts";
+import { MEASURED, type Moment } from "./timeline.ts";
 
 /** The clock with its unit is this wide, in units of its font size. */
 const CLOCK_WIDTH = 4.1;
@@ -56,9 +56,9 @@ export function createScene(
       root.style.setProperty("--cursor", `${cursor}px`);
       root.style.setProperty("--reach", `${reach}px`);
       root.dataset.step = String(moment.step);
-      root.dataset.ground = moment.from > -0.1 ? "field" : "paper";
+      root.dataset.ground = moment.from > -0.125 * MEASURED.delivered ? "field" : "paper";
       root.toggleAttribute("data-late", cursor > size.width - TAG);
-      root.toggleAttribute("data-covered", moment.from > -0.45);
+      root.toggleAttribute("data-covered", moment.from > -0.56 * MEASURED.delivered);
       root.toggleAttribute("data-arrived", moment.time >= 0);
       root.toggleAttribute("data-delivered", moment.spread === 1);
     },

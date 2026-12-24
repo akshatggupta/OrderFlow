@@ -5,15 +5,28 @@ import { clamp, mix, progress, smooth } from "../lib/math.ts";
  * All times are milliseconds. Zero is the moment ingestion receives the price.
  */
 
-/** Measured on the development machine on 22 December 2026. See docs/ARCHITECTURE.md, section 3. */
+/**
+ * Measured on the development machine on 22 and 24 December 2026, the last three with every service
+ * running. See docs/ARCHITECTURE.md, section 3. The drawings and the texts follow these numbers.
+ */
 export const MEASURED = {
   network: 95,
-  encoded: 0.006,
-  published: 0.019, // encoding, plus the 0.013 ms the publish call takes
-  delivered: 0.8,
-  slowFrom: 2,
-  slowTo: 3,
+  encode: 0.006,
+  publish: 0.013, // how long the publish call takes
+  delivered: 1.3,
+  slowFrom: 5,
+  slowTo: 7,
 } as const;
+
+export const TYPICAL = `${MEASURED.delivered}\u00a0ms`;
+export const SLOWEST = `${MEASURED.slowFrom} to ${MEASURED.slowTo}\u00a0ms`;
+
+const PUBLISHED = MEASURED.encode + MEASURED.publish;
+const WHOLE = MEASURED.network + MEASURED.delivered;
+/** How many times closer the ruler is inside the system. */
+export const ZOOMED = Math.round(WHOLE / MEASURED.delivered / 10) * 10;
+/** Where the ruler ends when it shows the slowest messages too. */
+const RULER_END = MEASURED.slowTo * 1.06;
 
 export interface Moment {
   /** The time on the clock. */
@@ -39,10 +52,10 @@ const CLOCK: readonly (readonly [number, number])[] = [
   [0.02, -MEASURED.network],
   [0.16, 0],
   [0.43, 0],
-  [0.52, MEASURED.encoded],
-  [0.54, MEASURED.encoded],
-  [0.63, MEASURED.published],
-  [0.65, MEASURED.published],
+  [0.52, MEASURED.encode],
+  [0.54, MEASURED.encode],
+  [0.63, PUBLISHED],
+  [0.65, PUBLISHED],
   [0.82, MEASURED.delivered],
 ];
 
@@ -59,10 +72,9 @@ function clockAt(scroll: number): number {
 /** Zooming feels even when the span shrinks by the same factor at every step, not by the same amount. */
 function rulerAt(scroll: number): [from: number, to: number] {
   const zoom = smooth(progress(scroll, ZOOM.start, ZOOM.end));
-  const whole = MEASURED.network + MEASURED.delivered;
-  const span = whole * (MEASURED.delivered / whole) ** zoom;
+  const span = WHOLE * (MEASURED.delivered / WHOLE) ** zoom;
   const slowest = smooth(progress(scroll, STEPS[4], 0.9));
-  return [MEASURED.delivered - span, mix(MEASURED.delivered, MEASURED.slowTo + 0.3, slowest)];
+  return [MEASURED.delivered - span, mix(MEASURED.delivered, RULER_END, slowest)];
 }
 
 export function journeyAt(position: number): Moment {
@@ -80,7 +92,7 @@ export function journeyAt(position: number): Moment {
 }
 
 export function formatClock(milliseconds: number): string {
-  const digits = Math.abs(milliseconds) < 1 ? 3 : 1;
+  const digits = milliseconds > -1 ? 3 : 1; // inside the system every microsecond counts
   const text = Math.abs(milliseconds).toFixed(digits);
   return milliseconds < 0 && Number(text) !== 0 ? `\u2212${text}` : text;
 }

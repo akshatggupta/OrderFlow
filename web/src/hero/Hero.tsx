@@ -8,6 +8,7 @@ import { useStill } from "../lib/motion.ts";
 import { useLastPrice } from "../lib/price.ts";
 import { settle, whenSettled } from "../lib/settled.ts";
 import { Tick } from "../lib/Tick.tsx";
+import { TYPICAL } from "../story/timeline.ts";
 import styles from "./hero.module.css";
 import { PriceDigits } from "./PriceDigits.tsx";
 import { TickCanvas } from "./TickCanvas.tsx";
@@ -30,7 +31,7 @@ export function Hero() {
       <LivePrice />
       <div className={styles.foot}>
         <h1 className={styles.title} data-quiet>
-          Every price is published once. Live services have it in about 0.8&nbsp;ms.
+          Every price is published once. Live services have it in about {TYPICAL}.
         </h1>
         <Legend waves={!still && field !== "plain"} />
       </div>

@@ -40,5 +40,6 @@ test("scrolling past either end changes nothing", () => {
 test("the clock shows more digits when less time passes", () => {
   assert.equal(formatClock(-95), "\u221295.0");
   assert.equal(formatClock(0.0191), "0.019");
+  assert.equal(formatClock(1.3), "1.300");
   assert.equal(formatClock(-0.0001), "0.000");
 });

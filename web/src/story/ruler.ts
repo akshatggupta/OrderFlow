@@ -1,5 +1,5 @@
 import { clamp, mix, progress } from "../lib/math.ts";
-import { MEASURED, type Moment } from "./timeline.ts";
+import { MEASURED, SLOWEST, TYPICAL, type Moment } from "./timeline.ts";
 
 export interface Palette {
   ink: string;
@@ -41,7 +41,7 @@ export function drawRuler(
   const cursor = toX(moment.time);
   const low = height * LOW;
   const high = Math.max(Math.min(height * 0.42, room), low);
-  const reach = mix(high, low, progress(moment.from, -0.6, 0));
+  const reach = mix(high, low, progress(moment.from, -0.75 * MEASURED.delivered, 0));
 
   ctx.fillStyle = colors.field;
   ctx.fillRect(start, 0, width - start, height);
@@ -58,21 +58,25 @@ export function drawRuler(
     const visible = progress(gap, 3, 9);
     if (visible === 0) return;
     const size = mix(0.08, 0.48, progress(Math.log(gap), Math.log(4), Math.log(width * 0.6)));
-    const labels = progress(gap, width * 0.06, width * 0.09);
+    const labels = progress(gap, Math.max(width * 0.05, 30), Math.max(width * 0.075, 40));
+    // Phones have no room for every tenth of a millisecond, but for the halves.
+    const halves = width < 600 && step === 0.1 ? progress(gap, 18, 26) : labels;
 
     breaks.slice(1).forEach((end, part) => {
       const begin = breaks[part] ?? end;
       const style = begin >= 0 ? colors.onField : colors.ink;
       ctx.strokeStyle = style;
       ctx.fillStyle = style;
-      ctx.globalAlpha = visible * labels * 0.9;
       ctx.beginPath();
       for (let i = Math.floor(begin / step) + 1; i <= Math.floor(end / step); i++) {
         if (level > 0 && i % 10 === 0) continue; // the coarser level draws it
         const x = toX(i * step);
         ctx.moveTo(x, height);
         ctx.lineTo(x, height - reach * (size + 0.32 * bump(x)));
-        if (labels > 0 && i !== 0 && x < width - 40) {
+        const label = i % 5 === 0 ? halves : labels;
+        const underCursor = cursor > x && cursor < x + 34;
+        if (label > 0 && i !== 0 && x < width - 40 && !underCursor) {
+          ctx.globalAlpha = visible * label * 0.9;
           ctx.fillText(
             (i * step).toFixed(Math.max(0, level - 1)).replace("-", "\u2212"),
             x + 7,
@@ -102,7 +106,7 @@ function drawSlowest(
   moment: Moment,
   colors: Palette,
 ): void {
-  const visible = progress(moment.to, MEASURED.slowTo * 0.8, MEASURED.slowTo + 0.3);
+  const visible = progress(moment.to, MEASURED.slowTo * 0.8, MEASURED.slowTo);
   if (visible === 0) return;
   const left = toX(MEASURED.slowFrom);
   const right = toX(MEASURED.slowTo);
@@ -124,7 +128,7 @@ function drawSlowest(
   ctx.globalAlpha = visible;
   ctx.fillStyle = colors.onField;
   ctx.font = "600 15px Archivo, sans-serif";
-  ctx.fillText(width < 600 ? "p99" : "p99: 2 to 3 ms", left, top - 10);
-  ctx.fillText(width < 600 ? "Typical" : "Typical: 0.8 ms", toX(MEASURED.delivered) + 10, top - 10);
+  ctx.fillText(width < 600 ? "p99" : `p99: ${SLOWEST}`, left, top - 10);
+  ctx.fillText(width < 600 ? "Typical" : `Typical: ${TYPICAL}`, toX(MEASURED.delivered) + 10, top - 10);
   ctx.globalAlpha = 1;
 }
