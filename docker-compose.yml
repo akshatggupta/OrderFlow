@@ -79,7 +79,9 @@ services:
       - ./infra/nats/nats.conf:/etc/nats/nats.conf:ro
       - nats-data:/data
     healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8222/healthz"]
+      # Only the server itself: a volume from before the accounts holds streams that nobody can
+      # open any more, and the full check would report them as broken forever.
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8222/healthz?js-server-only=true"]
       interval: 5s
       timeout: 3s
       retries: 5
